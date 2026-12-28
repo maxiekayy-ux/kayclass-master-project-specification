@@ -90,9 +90,16 @@ const shell = (l: L, body: string) => `<section class="pg">
 const sec = (n: number, t: string, hint: string, top: number, c: string) => `<div class="sec" style="top:${top}px"><span style="background:${c}">${n}</span><h2>${esc(t)}</h2><em>${esc(hint)}</em></div>`;
 const ab = (x: number, y: number, w: number, h: number, extra = "", inner = "") => `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;${extra}">${inner}</div>`;
 
+// ---------- answer keys: every format records its solution here while it is built ----------
+const ANS: Record<number, { how: string; html: string }> = {};
+const tile = (l: L, w: string, plain = false) => { const o = plain ? "" : onset(w, l.fam), c = UNIT_COL[l.unit]; return `<div style="display:flex;align-items:center;gap:6px;border:2px solid ${c};border-radius:14px;padding:3px 10px 3px 6px;font:700 20px var(--font-heading);color:${NAVY};background:#fff"><img src="${img(w)}" style="width:34px;height:34px;object-fit:contain"><span><span style="color:${c};text-decoration:underline">${esc(o)}</span>${esc(plain ? w : rime(w, l.fam))}</span></div>`; };
+const tiles = (l: L, plain = false) => `<div style="display:flex;flex-wrap:wrap;gap:8px">${l.words.map((w) => tile(l, w, plain)).join("")}</div>`;
+const note = (t: string) => `<div style="margin-top:8px;font:600 14px/18px var(--font-student);color:#555B7A">${t}</div>`;
+
 // ---------- formats ----------
 function match(l: L) {
   const ws = l.words, order = shuffled(ws), T = l.theme;
+  ANS[l.n] = { how: "Match, then missing letters", html: tiles(l) + note("Part 1: each picture joins the word that names it. Part 2: the coloured letters are the ones to write.") };
   let h = sec(1, "Draw a line from each picture to its word.", "Say each word out loud.", 232, ACC[0]);
   ws.forEach((w, i) => {
     const y = 290 + i * 100;
@@ -124,6 +131,10 @@ function search(l: L) {
     // every hidden word appears exactly once, and no real target word appears by accident
     if (ws.every((w) => count(g, w) === 1)) break;
   }
+  const place: number[][] = [[0, 0, 0, 1], [2, C - ws[1].length, 0, 1], [4, 1, 0, 1], [1, 0, 1, 0]], hit = new Set<string>(), where: string[] = [];
+  place.forEach(([r, c, dr, dc], i) => { for (let k = 0; k < ws[i].length; k++) hit.add(`${r + dr * k},${c + dc * k}`); where.push(`${ws[i]}: row ${r + 1}, column ${c + 1}, ${dr ? "down" : "across"}`); });
+  const uc = UNIT_COL[l.unit];
+  ANS[l.n] = { how: "Word search", html: `<div style="display:flex;gap:14px;align-items:center"><div style="display:grid;grid-template-columns:repeat(${C},17px);border:2px solid ${NAVY};border-radius:6px;flex:none">${g.map((row, r) => row.map((ch, c) => `<span style="width:17px;height:17px;font:700 12px/17px var(--font-heading);text-align:center;${hit.has(`${r},${c}`) ? `background:${uc};color:#fff` : "color:#8A8FB5"}">${ch}</span>`).join("")).join("")}</div><div>${where.map((t) => `<div>${t}</div>`).join("")}</div></div>` };
   const cs = 56, GX = Math.round((794 - cs * C) / 2); let h = sec(1, l.fam ? `Find the 4 hidden -${l.fam} words.` : "Find the 4 words for the pictures.", "Look across and down!", 232, ACC[0]);
   h += ab(GX - 5, 288, cs * C, cs * R, `background:#fff;border:5px solid ${NAVY};border-radius:16px;box-sizing:content-box`);
   g.forEach((row, r) => row.forEach((ch, c) => { h += ab(GX + c * cs, 288 + r * cs, cs, cs, `font:700 32px var(--font-heading);color:${NAVY};text-align:center;line-height:${cs}px;border:1px solid ${T.soft};box-sizing:border-box`, ch); }));
@@ -138,6 +149,7 @@ function search(l: L) {
 }
 function board(l: L) {
   const T = l.theme, CX = [100, 300, 500, 700], RY = [335, 485, 635], seq = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1];
+  ANS[l.n] = { how: "Board game", html: tiles(l, true) + note("The race has no single answer: children read the word on each stone as they move. Part 2: write the word for each picture (shown above).") };
   let h = sec(1, "Roll a die. Read the word to move on!", "Use a counter. Take turns.", 232, ACC[0]);
   const line = (x1: number, y1: number, x2: number, y2: number) => ab(Math.min(x1, x2) - 7, Math.min(y1, y2) - 7, Math.abs(x2 - x1) + 14, Math.abs(y2 - y1) + 14, `--ov:1;background:${T.soft};border-radius:7px`);
   for (const y of RY) h += line(100, y, 700, y);
@@ -165,20 +177,25 @@ function maze(l: L) {
   const isPath = (c: number, r: number) => path.findIndex(([a, b]) => a === c && b === r);
   const d = shuffle(DIST.filter((w) => !l.words.includes(w) && (!l.fam || !w.endsWith(l.fam)))); let di = 0;
   let h = sec(1, l.fam ? `Help me get home! Follow the -${l.fam} words.` : `Follow the path: ${l.words.join(", ")}.`, "Colour the path.", 232, ACC[0]);
+  const mz: string[][] = [];
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const k = isPath(c, r), x = x0 + c * cw, y = y0 + r * ch;
     let inner = "", bg = "#fff";
     if (k === 0) { bg = T.soft; inner = `<img class="fit" src="${pal(l.mascot)}" style="width:70px;height:70px;margin:6px auto;display:block"><b style="font:700 13px var(--font-heading);color:${NAVY}">START</b>`; }
     else if (k === path.length - 1) { bg = "#FFE9A8"; inner = `<img class="fit" src="${STK("trophy")}" style="width:70px;height:70px;margin:6px auto;display:block"><b style="font:700 13px var(--font-heading);color:${NAVY}">HOME</b>`; }
     else inner = esc(k > 0 ? l.words[(k - 1) % 4] : d[di++ % d.length]);
+    (mz[r] ??= [])[c] = k === 0 ? "GO" : k === path.length - 1 ? "HOME" : inner;
     h += ab(x, y, cw - 14, ch - 14, `background:${bg};border:4px solid ${NAVY};border-radius:20px;text-align:center;font:700 32px var(--font-heading);color:${NAVY};display:flex;flex-direction:column;justify-content:center;align-items:center`, inner);
   }
+  const uc = UNIT_COL[l.unit], route = ["START", ...path.slice(1, -1).map((_, i) => l.words[i % 4]), "HOME"];
+  ANS[l.n] = { how: "Maze", html: `<div style="display:flex;gap:14px;align-items:center"><div style="display:grid;grid-template-columns:repeat(${cols},58px);border:2px solid ${NAVY};border-radius:6px;flex:none">${mz.map((row, r) => row.map((t, c) => `<span style="width:58px;height:22px;font:700 12px/22px var(--font-heading);text-align:center;${isPath(c, r) >= 0 ? `background:${uc};color:#fff` : "color:#8A8FB5"}">${t}</span>`).join("")).join("")}</div><div>Path, in order:<br><b>${route.join(" → ")}</b></div></div>` };
   h += sec(2, "Write two of the words you walked past.", "Say them as you write.", 858, ACC[1]);
   h += ab(60, 940, 300, 0, `border-top:4px solid ${ACC[1]}`) + ab(430, 940, 300, 0, `border-top:4px solid ${ACC[2]}`);
   return h;
 }
 function scramble(l: L) {
   const T = l.theme, ss = l.sentences.slice(0, 3);
+  ANS[l.n] = { how: "Sentence scramble", html: ss.map((t, i) => `<div style="font:700 19px/26px var(--font-heading)">${i + 1}. ${esc(t)}</div>`).join("") + note("Part 2 is a drawing: any picture of a sentence is fine.") };
   let h = sec(1, "Put the words in order. Write it down.", "Read it to a friend.", 232, ACC[0]);
   ss.forEach((s, i) => {
     const y = 290 + i * 190, ws = s.replace(/\.$/, "").split(" "), first = ws[0], low = ws.map((w, k) => (k === 0 ? w : lowTok(w))).map((w, k, a) => (k === a.length - 1 && /\.$/.test(s) ? `${w}.` : w));
@@ -194,7 +211,9 @@ function scramble(l: L) {
   return h;
 }
 function missing(l: L) {
-  const T = l.theme; let h = sec(1, "Say the picture. Write the missing letters.", l.fam ? "Use the family -" + l.fam + "." : "Listen for the first sound.", 232, ACC[0]);
+  const T = l.theme;
+  ANS[l.n] = { how: "Missing letters", html: tiles(l) + note("Part 1: the coloured letters are the ones to write. Part 2: colour the word that names each picture (the word shown above).") };
+  let h = sec(1, "Say the picture. Write the missing letters.", l.fam ? "Use the family -" + l.fam + "." : "Listen for the first sound.", 232, ACC[0]);
   l.words.forEach((w, i) => {
     const y = 288 + i * 112, o = onset(w, l.fam);
     h += ab(40, y, 714, 98, `background:#fff;border:4px solid ${ACC[i]};border-radius:49px`);
@@ -210,6 +229,11 @@ function missing(l: L) {
   return h;
 }
 const FORMATS = [match, search, board, maze, scramble, missing];
+const ansCard = (l: L, y: number) => { const a = ANS[l.n], c = UNIT_COL[l.unit];
+  return ab(40, y, 714, 146, `background:#fff;border:3px solid ${c};border-radius:20px;display:flex;gap:16px;padding:10px 14px;overflow:hidden`, `<div style="width:176px;flex:none"><div style="font:700 13px var(--font-heading);color:${c}">LESSON ${l.k}</div><div style="font:700 17px/20px var(--font-heading);color:${NAVY}">${esc(l.title)}</div><div style="margin-top:6px;font:600 13px var(--font-student);color:#555B7A">${esc(a.how)}</div></div><div style="flex:1;min-width:0;font:600 15px/20px var(--font-student);color:${NAVY}">${a.html}</div>`); };
+const keyShell = (unit: number, body: string) => { const c = UNIT_COL[unit], l0 = LS.find((x) => x.unit === unit)!;
+  return `<section class="pg"><div class="eyebrow" style="color:${c}">${esc(`UNIT ${unit}  ·  TEACHER ANSWER KEY`)}</div><h1>Game worksheet answers</h1>${scene({ bg: c, pals: [l0.mascot, (l0.mascot + 1) % 4], objs: [l0.words[0], l0.words[1]], x: 448, y: 30, w: 306, h: 150 })}${body}
+  <div class="foot"><span>For the teacher. Print the worksheets without this page.</span><em><b>Kay</b>Class</em></div><div class="copy">Grade 1 English · Free to print for your own classroom</div></section>`; };
 
 // ---------- Handwriting practice: one page per lesson, on top / middle / base guide lines ----------
 /** One set of handwriting guide lines (top line, dashed middle line, baseline). Optional pale text to trace. */
@@ -423,6 +447,10 @@ for (const unit of mode === "fun" ? [] : [1, 2, 3, 4, 5, 6, 7].filter((u) => !on
     writeFileSync(`${OUT}/${name}`, buf); zip.file(name, buf);
     console.log(`✓ ${name} (${fmt.name}, ${(await PDFDocument.load(buf)).getPageCount()} page, ${Math.round(buf.length / 1024)} KB)`);
   }
+  const keyFile = `KayClass-Game-Worksheets-Answer-Key-Unit-${unit}.pdf`;
+  const keyBuf = await renderPdf(doc([keyShell(unit, LS.filter((x) => x.unit === unit).map((l, i) => ansCard(l, 232 + i * 154)).join(""))]), `Answer key U${unit}`);
+  writeFileSync(`${OUT}/${keyFile}`, keyBuf); zip.file(keyFile, keyBuf);
+  console.log(`✓ ${keyFile} (${Math.round(keyBuf.length / 1024)} KB)`);
   writeFileSync(`${OUT}/KayClass-Unit-${unit}-Game-Worksheets.zip`, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
 }
 // Handwriting Practice Pack: one multi-page PDF per unit (a page for each lesson)
@@ -465,3 +493,6 @@ for (const l of LS) {
 }
 mkdirSync("apps/web/src/generated", { recursive: true });
 writeFileSync("apps/web/src/generated/game-worksheets.json", JSON.stringify(manifest, null, 1));
+const keys: Record<number, string> = {};
+for (const u of [1, 2, 3, 4, 5, 6, 7]) { const f = `KayClass-Game-Worksheets-Answer-Key-Unit-${u}.pdf`; if (existsSync(`${OUT}/${f}`)) keys[u] = f; }
+writeFileSync("apps/web/src/generated/game-answer-keys.json", JSON.stringify(keys, null, 1));

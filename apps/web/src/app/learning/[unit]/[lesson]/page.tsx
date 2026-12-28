@@ -10,6 +10,7 @@ import { LessonPack } from "../../../../components/LessonPack";
 import type { PackFile } from "../../../../lib/pack";
 import { formatKb, resourcesForLesson, slug, unslug } from "../../../../lib/data";
 import gameManifest from "../../../../generated/game-worksheets.json";
+import answerKeys from "../../../../generated/game-answer-keys.json";
 import handManifest from "../../../../generated/handwriting.json";
 
 export const dynamicParams = false;
@@ -32,6 +33,7 @@ export default async function LessonPage({ params }: { params: Promise<{ unit: s
   const game = res.find((r) => r.type === "game");
   // Premium extras built from the same lesson: its game worksheet and its handwriting page (see /bundles)
   const gameWs = (gameManifest as Record<string, { label: string; file: string }[]>)[String(unit.sequence)]?.find((f) => f.file.includes(`-L${l.sequence}-`));
+  const keyWs = (answerKeys as Record<string, string>)[String(unit.sequence)];
   const handWs = handManifest.find((h) => h.unit === unit.sequence);
   const total = l.teacher.steps.reduce((n, s) => n + s.minutes, 0);
   const printList = res.filter((r) => ["worksheet", "flashcards", "reading", "assessment"].includes(r.type)).map((r) => ({ id: r.id, label: TYPE_LABEL[r.type], pages: r.printing?.pages ?? 0 }));
@@ -102,6 +104,7 @@ export default async function LessonPage({ params }: { params: Promise<{ unit: s
             <div className="dlgroup"><h4>Extra practice</h4>
               <ul className="files">
                 {gameWs && <li><span><strong>Game worksheet</strong><br /><span className="meta">One page, A4. A different kind of activity from the main worksheet.</span></span><a className="btn ghost small" href={`/premium/${gameWs.file}`} download>Download</a></li>}
+                {gameWs && keyWs && <li><span><strong>Game worksheet answers</strong><br /><span className="meta">For the teacher: one page for the whole unit, showing the word search, maze and other answers.</span></span><a className="btn ghost small" href={`/premium/${keyWs}`} target="_blank" rel="noopener">Open</a></li>}
                 {handWs && <li><span><strong>Handwriting page</strong><br /><span className="meta">Page {idx + 1} of the Unit {unit.sequence} handwriting PDF. Trace each word, then write it.</span></span><a className="btn ghost small" href={`/premium/${handWs.file}#page=${idx + 1}`} target="_blank" rel="noopener">Open</a></li>}
               </ul>
               <p className="meta">More like these are in <Link href="/bundles">the packs</Link>.</p>

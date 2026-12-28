@@ -7,6 +7,7 @@ import { pickFile } from "../../lib/zipper";
 import gameManifest from "../../generated/game-worksheets.json";
 import playManifest from "../../generated/play-packs.json";
 import handManifest from "../../generated/handwriting.json";
+import answerKeys from "../../generated/game-answer-keys.json";
 
 const P = "/premium/";
 const PACKS = [
@@ -45,8 +46,8 @@ const GAME_UNITS: Record<string, { title: string; covers: string }> = {
 const GAME_PACKS = Object.entries(gameManifest).filter(([u]) => GAME_UNITS[u]).map(([u, fl]) => ({
   id: `gameworksheets${u}`, badge: "Premium worksheets", title: `The ${GAME_UNITS[u].title} Game Worksheets`, cover: `${P}gameworksheets${u}-cover.jpg`, zip: `${P}KayClass-Unit-${u}-Game-Worksheets.zip`, mb: 1,
   blurb: `${fl.length} game-style worksheets for ${GAME_UNITS[u].title}, one for each lesson, on ${GAME_UNITS[u].covers}. Each page is a different kind of activity, such as a matching game, word search, board game, maze, sentence scramble or missing letters. Pictures come from the KayClass library.`,
-  inside: [`One worksheet per lesson (${fl.length})`, "A different activity on each page", "Stars to colour and a character on each sheet", "Print-ready A4, one page each"],
-  files: fl.map((f) => ({ label: f.label, href: `${P}${f.file}` })),
+  inside: [`One worksheet per lesson (${fl.length})`, "A different activity on each page", "Stars to colour and a character on each sheet", "Print-ready A4, one page each", "A teacher answer key for every page"],
+  files: [...fl.map((f) => ({ label: f.label, href: `${P}${f.file}` })), ...((answerKeys as Record<string, string>)[u] ? [{ label: "Teacher answer key (all lessons)", href: `${P}${(answerKeys as Record<string, string>)[u]}` }] : [])],
 }));
 const PLAY_PACK = {
   id: "funpack", badge: "Games to print", title: "The Fun & Games Pack", cover: `${P}fun-cover.jpg`, zip: `${P}KayClass-Fun-and-Games-Pack.zip`, mb: 3,
