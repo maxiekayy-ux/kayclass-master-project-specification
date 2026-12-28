@@ -19,6 +19,17 @@ const CATS = [
 
 const UCOL = ["#6B3FEA", "#E8453C", "#1F74E0", "#0E8F7E", "#D6338F", "#C77D00", "#2E8B3E"]; // one colour per unit, shared with worksheets and pack covers
 
+const PACK_COVERS = [
+  { id: "gameworksheets2", img: "gameworksheets2-cover.jpg", label: "Game worksheets, one pack per unit" },
+  { id: "funpack", img: "fun-cover.jpg", label: "Fun & Games Pack" },
+  { id: "handwriting", img: "handwriting-cover.jpg", label: "Handwriting Practice" },
+  { id: "planner", img: "cover.jpg", label: "Teacher Planner" },
+  { id: "setup", img: "setup-cover.jpg", label: "Classroom Setup" },
+  { id: "reading", img: "reading-cover.jpg", label: "Phonics & Home Reading" },
+  { id: "assessment", img: "assessment-cover.jpg", label: "Assessment" },
+  { id: "rewards", img: "rewards-cover.jpg", label: "Rewards & Celebrations" },
+];
+
 export default function Home() {
   const tips: Tip[] = lessons.flatMap((l) => l.teacher.misconceptions.map((m) => ({ issue: m.issue, response: m.response, lesson: l.title, href: `/learning/${slug(l.unitId)}/${slug(l.id)}` }))).filter((t, i, a) => a.findIndex((x) => x.issue === t.issue) === i);
   const unit = units[0];
@@ -115,10 +126,26 @@ export default function Home() {
                 <p className="ucidea">{u.bigIdea}</p>
                 <div className="ucpics" aria-hidden>{pics.map((v) => <span key={v.id}><Art name={v.image} size={46} /></span>)}</div>
                 <ol>{ls.map((l) => <li key={l.id}><Link href={`/learning/${slug(u.id)}/${slug(l.id)}`}>{l.title}</Link></li>)}</ol>
+                <p className="ucpack"><Link href={`/bundles#gameworksheets${u.sequence}`}>Game worksheets for Unit {u.sequence}</Link></p>
               </li>
             );
           })}
         </ul>
+      </section>
+
+      <section className="band packband" aria-labelledby="packs-h">
+        <div className="wrap stack">
+          <div>
+            <h2 id="packs-h">Printable packs, ready to print</h2>
+            <p className="lead">Beyond the lessons: game worksheets for every unit, bingo and board games, handwriting practice, and everything for setting up and running the classroom. Each pack is one download.</p>
+          </div>
+          <ul className="covers">
+            {PACK_COVERS.map((c) => (
+              <li key={c.id}><Link href={`/bundles#${c.id}`}><img src={`/premium/${c.img}`} alt="" width={240} height={339} loading="lazy" /><span>{c.label}</span></Link></li>
+            ))}
+          </ul>
+          <div className="actions"><Link className="btn" href="/bundles">See all the packs</Link></div>
+        </div>
       </section>
 
       <section className="band dark tipband" aria-labelledby="tip-h">

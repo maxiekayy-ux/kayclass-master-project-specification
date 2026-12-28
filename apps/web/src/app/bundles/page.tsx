@@ -6,6 +6,7 @@ import { resources } from "../../lib/data";
 import { pickFile } from "../../lib/zipper";
 import gameManifest from "../../generated/game-worksheets.json";
 import playManifest from "../../generated/play-packs.json";
+import handManifest from "../../generated/handwriting.json";
 
 const P = "/premium/";
 const PACKS = [
@@ -53,7 +54,13 @@ const PLAY_PACK = {
   inside: ["Bingo: 4 boards and call cards", "Word dominoes to cut out", "Roll-and-read dice grid", "Mystery picture, spinner, sentence builder"],
   files: playManifest.map((f) => ({ label: `Unit ${f.unit} play pack`, href: `${P}${f.file}` })),
 };
-const ALL_PACKS = [...PACKS, ...GAME_PACKS, PLAY_PACK];
+const HAND_PACK = {
+  id: "handwriting", badge: "Handwriting", title: "The Handwriting Practice Pack", cover: `${P}handwriting-cover.jpg`, zip: `${P}KayClass-Handwriting-Practice-Pack.zip`, mb: 2,
+  blurb: "A handwriting page for every lesson on top, dashed middle and base guide lines. Children trace each of the lesson's four words, write them again on their own, then trace and write the lesson sentence.",
+  inside: [`${handManifest.reduce((n, f) => n + f.pages, 0)} pages, one per lesson`, "Trace the word, then write it", "Trace and write the sentence", "Guide lines for top, middle and base"],
+  files: handManifest.map((f) => ({ label: `Unit ${f.unit} (${f.pages} pages)`, href: `${P}${f.file}` })),
+};
+const ALL_PACKS = [...PACKS, ...GAME_PACKS, PLAY_PACK, HAND_PACK];
 
 export const metadata: Metadata = { title: "Bundles", description: "Premium collections, phonics packs, whole units and whole sets of resources, each in one free download." };
 
@@ -91,24 +98,28 @@ export default function Bundles() {
   return (
     <section className="band theme-vault"><div className="wrap stack">
       <h1>Bundles</h1>
-      <p className="lead">Premium collections, phonics packs, whole units, or one kind of resource for every lesson, each in a single zip. It is built on your device. Nothing is uploaded and you do not need an account.</p>
+      <p className="lead">Everything here is free to download and print for your own classroom. Packs are print-ready A4 PDFs, one zip each. The whole-lesson bundles further down are built on your device, so nothing is uploaded and you do not need an account.</p>
+      <nav className="jump" aria-label="On this page">
+        <a href="#classroom-packs">Classroom packs</a><a href="#game-worksheets">Game worksheets</a><a href="#games">Games to print</a><a href="#handwriting-practice">Handwriting</a><a href="#whole-lesson">Whole-lesson bundles</a><a href="#by-sound">By vowel sound</a>
+      </nav>
       <h2>Which pack do I want?</h2>
       <dl className="facts guide">
         <div><dt>Setting up a classroom</dt><dd>The Classroom Setup Pack and the Teacher Planner Pack.</dd></div>
-        <div><dt>Teaching a unit this week</dt><dd>That unit&rsquo;s Game Worksheets and Fun &amp; Games Pack, plus the Print and Go bundle below.</dd></div>
+        <div><dt>Teaching a unit this week</dt><dd>That unit&rsquo;s Game Worksheets, the Fun &amp; Games Pack and the Handwriting Practice Pack, plus the Print and Go bundle below.</dd></div>
         <div><dt>Reading and checking progress</dt><dd>The Phonics &amp; Home Reading Pack and the Assessment Pack.</dd></div>
         <div><dt>Celebrating the good stuff</dt><dd>The Rewards &amp; Celebrations Pack.</dd></div>
       </dl>
       {[
-        { h: "Classroom packs", sub: "Set up the room, plan the term, read, check and reward.", ids: ["planner", "setup", "reading", "assessment", "rewards"] },
-        { h: "Game worksheets, one pack per unit", sub: "Printable pages that play like a game: word searches, mazes, board games and more.", ids: GAME_PACKS.map((g) => g.id) },
-        { h: "Games to print and play", sub: "Bingo, dominoes, dice and a spinner, built from each unit\u2019s own words.", ids: ["funpack"] },
+        { h: "Classroom packs", id: "classroom-packs", sub: "Set up the room, plan the term, read, check and reward.", ids: ["planner", "setup", "reading", "assessment", "rewards"] },
+        { h: "Game worksheets, one pack per unit", id: "game-worksheets", sub: "Printable pages that play like a game: word searches, mazes, board games and more.", ids: GAME_PACKS.map((g) => g.id) },
+        { h: "Games to print and play", id: "games", sub: "Bingo, dominoes, dice and a spinner, built from each unit\u2019s own words.", ids: ["funpack"] },
+        { h: "Handwriting practice", id: "handwriting-practice", sub: "Guide-line pages that use the same words as the lessons.", ids: ["handwriting"] },
       ].map((g) => (
-        <div key={g.h} className="stack">
+        <div key={g.h} id={g.id} className="stack">
           <h2>{g.h}</h2>
           <p className="lead">{g.sub}</p>
           {ALL_PACKS.filter((k) => g.ids.includes(k.id)).map((k) => (
-            <article key={k.id} className="bundle premium flagship" data-testid="premium-pack">
+            <article key={k.id} id={k.id} className="bundle premium flagship" data-testid="premium-pack">
               <div className="bundlepics" aria-hidden><img className="bp bp0" src={k.cover} alt="" width={200} loading="lazy" /></div>
               <div className="bundlebody">
                 <span className="bbadge">{k.badge}</span>
@@ -123,10 +134,10 @@ export default function Bundles() {
           ))}
         </div>
       ))}
-      <h2>Whole-lesson bundles</h2>
+      <h2 id="whole-lesson">Whole-lesson bundles</h2>
       <p className="lead">The matching printables, slides and games for many lessons at once.</p>
       <div className="bundlegrid feature">{premium.map((b) => <BundleCard key={b.id} b={b} />)}</div>
-      <h2>Phonics packs by vowel sound</h2>
+      <h2 id="by-sound">Phonics packs by vowel sound</h2>
       <div className="bundlegrid">{vowelPacks.map((b) => <BundleCard key={b.id} b={b} />)}</div>
       <h2>Whole units</h2>
       <div className="bundlegrid">{unitBundles.map((b) => <BundleCard key={b.id} b={b} />)}</div>

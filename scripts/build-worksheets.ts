@@ -211,6 +211,28 @@ function missing(l: L) {
 }
 const FORMATS = [match, search, board, maze, scramble, missing];
 
+// ---------- Handwriting practice: one page per lesson, on top / middle / base guide lines ----------
+/** One set of handwriting guide lines (top line, dashed middle line, baseline). Optional pale text to trace. */
+const guide = (x: number, y: number, w: number, text: string, colour: string, size = 52) => `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${size + 3}px">
+  <i style="position:absolute;left:0;right:0;top:0;border-top:2px solid #C9CCE0"></i>
+  <i style="position:absolute;left:0;right:0;top:${size / 2}px;border-top:2px dashed #C9CCE0"></i>
+  <i style="position:absolute;left:0;right:0;top:${size}px;border-top:3px solid ${colour}"></i>
+  <span data-trace style="position:absolute;left:10px;top:${-Math.round(size * 0.1)}px;font:600 ${size}px/${size}px var(--font-student);color:#B3B7D3;white-space:nowrap;letter-spacing:.05em">${esc(text)}</span></div>`;
+function writePage(l: L): string {
+  let h = sec(1, "Trace the word. Then write it yourself.", "Sit tall. Hold your pencil gently.", 232, ACC[0]);
+  l.words.forEach((w, i) => {
+    const y = 292 + i * 130;
+    h += ab(40, y + 6, 84, 84, `border-radius:50%;background:#fff;border:4px solid ${NAVY}`, `<img class="fit" src="${img(w)}">`);
+    h += guide(150, y, 604, `${w}   ${w}   ${w}`, ACC[0]);
+    h += guide(150, y + 66, 604, "", ACC[0]);
+  });
+  h += sec(2, "Trace and write the sentence.", "Capital letter, full stop.", 826, ACC[1]);
+  const sent = l.sentences.find((t) => t.length <= 26) ?? l.sentences[0];
+  h += guide(40, 884, 714, sent, ACC[1]);
+  h += guide(40, 948, 714, "", ACC[1]);
+  return h;
+}
+
 // ---------- Play Pack: unit-level printable games (text and shapes only, no new pictures) ----------
 interface U { unit: number; words: string[]; fams: string[]; sentences: string[]; mascot: number }
 const UNITS: U[] = [1, 2, 3, 4, 5, 6, 7].map((unit) => {
@@ -376,7 +398,7 @@ const lintPages = async (label: string) => {
         const a = R(kids[i]), b = R(kids[j]), ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
         if (ox > 3 && oy > 3) { const inA = b.x >= a.x - 2 && b.y >= a.y - 2 && b.x + b.w <= a.x + a.w + 2 && b.y + b.h <= a.y + a.h + 2, inB = a.x >= b.x - 2 && a.y >= b.y - 2 && a.x + a.w <= b.x + b.w + 2 && a.y + a.h <= b.y + b.h + 2; if (!inA && !inB && !getComputedStyle(kids[i]).getPropertyValue("--ov") && !getComputedStyle(kids[j]).getPropertyValue("--ov")) out.push(`${at} overlap: "${name(kids[i])}" x "${name(kids[j])}"`); }
       }
-      pg.querySelectorAll<HTMLElement>("*").forEach((e) => { if (e.matches("svg,svg *,img,.fit,h1")) return; if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).display !== "inline") out.push(`${at} text wider than box: ${name(e)}`); if (e.scrollHeight > e.clientHeight + 2 && e.clientHeight > 0 && e.children.length === 0 && e.textContent) out.push(`${at} text taller than box: ${name(e)}`); });
+      pg.querySelectorAll<HTMLElement>("*").forEach((e) => { if (e.matches("svg,svg *,img,.fit,h1")) return; if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).display !== "inline") out.push(`${at} text wider than box: ${name(e)}`); if (e.scrollHeight > e.clientHeight + 2 && e.clientHeight > 0 && e.children.length === 0 && e.textContent && !e.hasAttribute("data-trace")) out.push(`${at} text taller than box: ${name(e)}`); });
       pg.querySelectorAll<HTMLElement>("*").forEach((e) => { const tn = [...e.childNodes].find((n) => n.nodeType === 3 && (n.textContent || "").trim()); if (!tn || e.matches("h1,svg *")) return; const rg = document.createRange(); rg.selectNodeContents(tn); const tw = rg.getBoundingClientRect().width, bw = e.getBoundingClientRect().width; if (bw > 30 && tw > bw - 10 && getComputedStyle(e).display.includes("flex")) out.push(`${at} text too tight in box: ${name(e)} (${Math.round(tw)}/${Math.round(bw)})`); });
       const h1 = pg.querySelector("h1"); if (h1 && R(h1).y + R(h1).h > 190) out.push(`${at} title too tall (${Math.round(R(h1).y + R(h1).h)})`);
       pg.querySelectorAll<HTMLElement>(".sec").forEach((sc) => { const h2 = sc.querySelector("h2"), em = sc.querySelector("em"); if (h2 && em) { const a = R(h2), b = R(em); if (a.x + a.w > b.x - 8) out.push(`${at} heading hits hint: ${name(h2)}`); } });
@@ -402,6 +424,21 @@ for (const unit of mode === "fun" ? [] : [1, 2, 3, 4, 5, 6, 7].filter((u) => !on
     console.log(`✓ ${name} (${fmt.name}, ${(await PDFDocument.load(buf)).getPageCount()} page, ${Math.round(buf.length / 1024)} KB)`);
   }
   writeFileSync(`${OUT}/KayClass-Unit-${unit}-Game-Worksheets.zip`, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+}
+// Handwriting Practice Pack: one multi-page PDF per unit (a page for each lesson)
+if (!only && mode !== "fun") {
+  const hwZip = new JSZip(), hwMan: { unit: number; file: string; pages: number }[] = [];
+  for (const unit of [1, 2, 3, 4, 5, 6, 7]) {
+    useUnit(unit);
+    const ls = LS.filter((x) => x.unit === unit);
+    const buf = await renderPdf(doc(ls.map((l) => shell(l, writePage(l)))), `Handwriting U${unit}`);
+    const file = `KayClass-Handwriting-Unit-${unit}.pdf`;
+    writeFileSync(`${OUT}/${file}`, buf); hwZip.file(file, buf); hwMan.push({ unit, file, pages: ls.length });
+    console.log(`✓ ${file} (${ls.length} pages, ${Math.round(buf.length / 1024)} KB)`);
+  }
+  writeFileSync(`${OUT}/KayClass-Handwriting-Practice-Pack.zip`, await hwZip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+  mkdirSync("apps/web/src/generated", { recursive: true });
+  writeFileSync("apps/web/src/generated/handwriting.json", JSON.stringify(hwMan, null, 1));
 }
 // Play packs: one multi-page PDF per unit, all unit-level games (run with no argument or "fun")
 if (!only) {

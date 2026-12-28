@@ -768,3 +768,17 @@ dl.facts dt{font:700 1.05rem var(--font-heading);margin-bottom:4px}dl.facts dd{m
 .ckeyi{display:inline-flex;align-items:center;gap:6px;font-weight:700}.ckeyi i{width:16px;height:16px;border-radius:50%;display:inline-block;border:2px solid #1F2A5A}
 @media (max-width:820px){.startband .steps,dl.facts,dl.facts.guide{grid-template-columns:1fr}}
 dl.facts.guide{margin-bottom:32px}
+/* Phone: the six category tiles go two across so nothing overflows sideways */
+@media (max-width:560px){.tilesband .cats{grid-template-columns:repeat(2,1fr)}.tilesband .cats li{min-width:0}}
+
+/* Home: printable pack covers and per-unit pack link */
+.packband .covers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(8,1fr);gap:14px}
+.packband .covers a{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit;font-weight:700;font-size:.9rem;line-height:1.25}
+.packband .covers img{width:100%;height:auto;aspect-ratio:794/1123;object-fit:cover;border-radius:12px;border:3px solid #1F2A5A;box-shadow:4px 4px 0 #1F2A5A;background:#fff}
+.packband .covers a:hover img{transform:translateY(-2px)}
+@media (max-width:1100px){.packband .covers{grid-template-columns:repeat(4,1fr)}}@media (max-width:560px){.packband .covers{grid-template-columns:repeat(2,1fr)}}
+.ucpack{margin:12px 0 0;font-weight:700}.ucpack a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.bundle,.uc{scroll-margin-top:96px}
+
+.jump{display:flex;flex-wrap:wrap;gap:10px}.jump a{padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-weight:700;text-decoration:none;border:2px solid rgba(255,255,255,.35)}.jump a:hover{background:#fff;color:#1F2A5A}
+#classroom-packs,#game-worksheets,#games,#handwriting-practice,#whole-lesson,#by-sound{scroll-margin-top:96px}
