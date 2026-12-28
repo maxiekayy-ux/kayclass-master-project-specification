@@ -8,3 +8,8 @@ dist
 apps/web/public/downloads
 apps/web/src/generated
 .tmp
+
+apps/web/public/premium
+apps/web/public/previews
+apps/web/public/present
+apps/web/public/game-runtime

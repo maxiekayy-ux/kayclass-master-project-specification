@@ -90,21 +90,39 @@ export default function Bundles() {
     <section className="band theme-vault"><div className="wrap stack">
       <h1>Bundles</h1>
       <p className="lead">Premium collections, phonics packs, whole units, or one kind of resource for every lesson, each in a single zip. It is built on your device. Nothing is uploaded and you do not need an account.</p>
-      <h2>Premium collections</h2>
-      {ALL_PACKS.map((k) => (
-        <article key={k.id} className="bundle premium flagship" data-testid="premium-pack">
-          <div className="bundlepics" aria-hidden><img className="bp bp0" src={k.cover} alt="" width={200} loading="lazy" /></div>
-          <div className="bundlebody">
-            <span className="bbadge">{k.badge}</span>
-            <h2>{k.title}</h2>
-            <p>{k.blurb}</p>
-            <ul className="inside" aria-label="What is inside">{k.inside.map((x) => <li key={x}>{x}</li>)}</ul>
-            <p className="meta"><span>{k.files.length} PDFs, A4</span><span>About {k.mb} MB</span><span>Free</span></p>
-            <div className="actions"><a className="btn" href={k.zip} download>Download all {k.files.length} (zip)</a></div>
-            <p className="meta">{k.files.map((f, i) => <span key={f.href}>{i ? " · " : ""}<a href={f.href} download>{f.label}</a></span>)}</p>
-          </div>
-        </article>
+      <h2>Which pack do I want?</h2>
+      <dl className="facts guide">
+        <div><dt>Setting up a classroom</dt><dd>The Classroom Setup Pack and the Teacher Planner Pack.</dd></div>
+        <div><dt>Teaching a unit this week</dt><dd>That unit&rsquo;s Game Worksheets and Fun &amp; Games Pack, plus the Print and Go bundle below.</dd></div>
+        <div><dt>Reading and checking progress</dt><dd>The Phonics &amp; Home Reading Pack and the Assessment Pack.</dd></div>
+        <div><dt>Celebrating the good stuff</dt><dd>The Rewards &amp; Celebrations Pack.</dd></div>
+      </dl>
+      {[
+        { h: "Classroom packs", sub: "Set up the room, plan the term, read, check and reward.", ids: ["planner", "setup", "reading", "assessment", "rewards"] },
+        { h: "Game worksheets, one pack per unit", sub: "Printable pages that play like a game: word searches, mazes, board games and more. Unit 1 is not made yet.", ids: GAME_PACKS.map((g) => g.id) },
+        { h: "Games to print and play", sub: "Bingo, dominoes, dice and a spinner, built from each unit\u2019s own words.", ids: ["funpack"] },
+      ].map((g) => (
+        <div key={g.h} className="stack">
+          <h2>{g.h}</h2>
+          <p className="lead">{g.sub}</p>
+          {ALL_PACKS.filter((k) => g.ids.includes(k.id)).map((k) => (
+            <article key={k.id} className="bundle premium flagship" data-testid="premium-pack">
+              <div className="bundlepics" aria-hidden><img className="bp bp0" src={k.cover} alt="" width={200} loading="lazy" /></div>
+              <div className="bundlebody">
+                <span className="bbadge">{k.badge}</span>
+                <h3>{k.title}</h3>
+                <p>{k.blurb}</p>
+                <ul className="inside" aria-label="What is inside">{k.inside.map((x) => <li key={x}>{x}</li>)}</ul>
+                <p className="meta"><span>{k.files.length} PDFs, A4</span><span>About {k.mb} MB</span><span>Free</span></p>
+                <div className="actions"><a className="btn" href={k.zip} download>Download all {k.files.length} (zip)</a></div>
+                <p className="meta">{k.files.map((f, i) => <span key={f.href}>{i ? " · " : ""}<a href={f.href} download>{f.label}</a></span>)}</p>
+              </div>
+            </article>
+          ))}
+        </div>
       ))}
+      <h2>Whole-lesson bundles</h2>
+      <p className="lead">The matching printables, slides and games for many lessons at once.</p>
       <div className="bundlegrid feature">{premium.map((b) => <BundleCard key={b.id} b={b} />)}</div>
       <h2>Phonics packs by vowel sound</h2>
       <div className="bundlegrid">{vowelPacks.map((b) => <BundleCard key={b.id} b={b} />)}</div>

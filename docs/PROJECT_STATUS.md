@@ -1,6 +1,7 @@
 # Project status
 
 Updated 2026-12-09 (iteration 2: audit + first premium pass; see docs/AUDIT.md and docs/COMPETITOR_RESEARCH.md). State: **Phase 1 vertical slice complete at draft quality. Not launch-ready.**
+Update 2026-12-28 (latest): worksheets and play packs redesigned (D-67): white ink-friendly pages, one colour per unit, scene header, layout linter that must report clean. Home has a Start-here band and unit colour key; /bundles is grouped with a which-pack guide. `npm run check` green (721 unit, 75 e2e).
 Update 2026-12-17 (latest): ten premium packs (the tenth is the Fun & Games Pack, D-66: per-unit printable games for Units 2-5) on /bundles. Per the founder, Canva is no longer used. `scripts/build-worksheets.ts` (HTML to PDF, our own art) makes one game-style worksheet per lesson in six formats (match, word search, board game, maze, scramble, missing letters) for Units 2, 3, 4 and 5, plus per-unit zips and `apps/web/src/generated/game-worksheets.json` for /bundles (D-65). Both Canva-built packs (Units 2 and 3, D-63/D-64) were replaced by in-house ones; the Canva PDFs stay in `assets/canva-worksheets/` unused. Not human-reviewed; Creative Fabrica licence still unverified, no CF asset used. Next: Unit 1 (letter sounds need their own layouts), add more formats (bingo, cut-and-paste, colour-by-word).
 
 ## Completed

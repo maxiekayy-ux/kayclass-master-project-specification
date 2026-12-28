@@ -40,6 +40,25 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="band startband" aria-labelledby="start-h">
+        <div className="wrap stack">
+          <div>
+            <h2 id="start-h">New here? Start with these three steps</h2>
+            <p className="lead">KayClass is for teachers of Grade 1 English, in classrooms where English is the main language or an extra one. Each lesson teaches one set of sounds and words, and every printable and slide for it uses the same words.</p>
+          </div>
+          <ol className="steps">
+            <li><span className="stepn" aria-hidden>1</span><h3>Pick a unit</h3><p>There are seven, in order. Not sure? Start with Unit 1.</p><Link className="btn" href={`/learning/${slug(unit.id)}`}>Open Unit 1</Link></li>
+            <li><span className="stepn" aria-hidden>2</span><h3>Open a lesson</h3><p>You get a worksheet, slides, flashcards, a class game, a quick check, an answer key and a reading page. Download one, or the lot as a zip.</p><Link className="btn ghost" href="/resources">Browse every resource</Link></li>
+            <li><span className="stepn" aria-hidden>3</span><h3>Add a pack if you want extras</h3><p>Printable game worksheets, bingo and board games, a teacher planner, rewards and classroom setup. Each pack is one download.</p><Link className="btn ghost" href="/bundles">See the packs</Link></li>
+          </ol>
+          <dl className="facts">
+            <div><dt>Who it is for</dt><dd>Teachers of Grade 1 English, and anyone teaching early reading to six and seven year olds.</dd></div>
+            <div><dt>What you get</dt><dd>{lessons.length} lessons across seven units, each with matching printables, slides, games and checks, plus ten extra packs.</dd></div>
+            <div><dt>What it costs</dt><dd>Everything is free to print for your own classroom while KayClass is in pilot. No sign-up.</dd></div>
+          </dl>
+        </div>
+      </section>
+
       <section className="band dark tilesband" aria-labelledby="find-h">
         <div className="wrap stack">
           <h2 id="find-h">Pick what you need</h2>
@@ -80,6 +99,7 @@ export default function Home() {
           <div>
             <h2 id="unit-h">Seven free units, {lessons.length} lessons</h2>
             <p className="lead">Each unit is a few weeks of Grade 1 English. Slide sideways, pick a lesson, and everything for it is ready.</p>
+            <p className="ckey" aria-label="Unit colours">Each unit has its own colour, on this page, on its worksheets and on its pack covers: {units.map((u, ui) => <span key={u.id} className="ckeyi"><i style={{ background: UCOL[ui % UCOL.length] }} aria-hidden />Unit {u.sequence}</span>)}</p>
           </div>
         </div>
         <ul className="ucar" aria-label="Units">
