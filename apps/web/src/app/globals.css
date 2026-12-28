@@ -737,6 +737,7 @@ footer.site a{color:#FFD84D}
   section.band.theme-arcade{--color-forest-700:#1F74E0;background:linear-gradient(#FFE88A,#FFF8DA 460px)}
   /* phone nav */
   header.site nav.main a{background:transparent}
+  header.site nav.main a[aria-current=page]{background:#5A31D6;color:#fff}
 }
 @media screen and (max-width:760px){header.site nav.main a{background:#F3EFFF}header.site nav.main a[aria-current=page]{background:#5A31D6;color:#fff}}
 @media screen{.theme-studio .tthumb{background:#FFF0F7!important}.theme-learn .ucard:nth-child(6n+1){background:#E4F4F1}}
