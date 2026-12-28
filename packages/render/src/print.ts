@@ -98,7 +98,11 @@ body{font-family:var(--font-student);color:var(--color-ink);font-size:12.5pt;lin
 .match .mp,.match .mw{display:flex;flex-direction:column;align-items:center;gap:3px}
 .match .w{font-weight:700;font-size:16pt;border:1.5pt solid ${low ? "#111" : "var(--color-ink)"};border-radius:10px;padding:1px 16px;${low ? "" : "background:var(--color-mustard-100)"}}
 .match .dt{width:11px;height:11px;border-radius:50%;background:${low ? "#111 !important" : "var(--color-ink)"}}
-.draw{flex:1 1 0;min-height:42mm;margin-top:8px;display:flex;flex-direction:column;border:1.5pt solid ${line};border-radius:13px;padding:7px 10px 10px}
+.wrow{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
+.wc{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.wc .art{width:calc(19mm*var(--k));height:calc(19mm*var(--k));display:block}
+.wc .rule{margin:0;width:100%;height:11mm;line-height:11mm;text-align:center}
+.draw{flex:1 1 0;min-height:30mm;margin-top:8px;display:flex;flex-direction:column;border:1.5pt solid ${line};border-radius:13px;padding:7px 10px 10px}
 .draw .box{flex:1;border:1.4pt dashed ${low ? "#777" : "var(--color-ivory-300)"};border-radius:10px;margin:0 0 4px 34px}
 .selfc{margin-top:auto;padding-top:8px;display:flex;align-items:center;justify-content:flex-end;gap:10px;font-family:var(--font-heading);font-weight:700;font-size:11pt}
 .draw + .selfc{margin-top:0}
@@ -195,6 +199,8 @@ function matchHtml(l: Lesson, n: number, o: PrintOpts): string {
 function vocabStrip(l: Lesson, o: PrintOpts) {
   return `<div class="words${l.vocabulary.length > 4 ? " n5" : ""}">${l.vocabulary.map((v) => `<div class="wd">${art(v.image, o)}${esc(v.word)}</div>`).join("")}</div>`;
 }
+/** Core pages are mostly choices; a copy-the-word task from the lesson's own picture words gives them real writing practice. */
+const writeRow = (n: number, l: Lesson, o: PrintOpts) => `<div class="q wide" style="margin-top:8px"><div class="qt"><span class="n">${n}</span><span>Write the word under each picture.${o.answers ? ` <span class="small">Accept the lesson word: ${l.vocabulary.slice(0, 4).map((v) => esc(v.word)).join(", ")}.</span>` : ""}</span></div><div class="wrow">${l.vocabulary.slice(0, 4).map((v) => `<div class="wc">${art(v.image, o)}<div class="rule"><span>${o.answers ? esc(v.word) : "&nbsp;"}</span></div></div>`).join("")}</div></div>`;
 const drawBox = (n: number, o: PrintOpts) => `<div class="draw"><div class="qt"><span class="n">${n}</span><span>Draw one thing from today. Write its name.${o.answers ? ` <span class="small">Accept any lesson word, drawn and labelled.</span>` : ""}</span></div><div class="box"></div><div class="rule"><span>&nbsp;</span></div></div>`;
 
 /** The picture-to-word matching task closes the Level 1 page, unless that page already carries more than four tasks. */
@@ -208,7 +214,7 @@ export function worksheetPages(l: Lesson, o: PrintOpts): string {
     const match = hasMatching(l, lv);
     const body = itemsHtml(items, o) + (match ? matchHtml(l, items.length + 1, o) : ""); n = items.length + (match ? 1 : 0);
     const roomy = lv !== "support" && items.every((i) => i.kind === "choice");
-    return `<section class="page fill">${header(l, o, l.title, LEVEL_LABEL[lv], lv, li)}${nameLine}${canDo(l)}${lv === "support" ? vocabStrip(l, o) : ""}<div class="qs${!roomy && lv !== "support" ? " spread" : ""}">${body}</div>${roomy ? drawBox(++n, o) : ""}${selfCheck()}</section>`;
+    return `<section class="page fill">${header(l, o, l.title, LEVEL_LABEL[lv], lv, li)}${nameLine}${canDo(l)}${lv === "support" ? vocabStrip(l, o) : ""}<div class="qs${!roomy && lv !== "support" ? " spread" : ""}">${body}</div>${roomy ? writeRow(++n, l, o) + drawBox(++n, o) : ""}${selfCheck()}</section>`;
   }).join("");
 }
 export function worksheetDoc(l0: Lesson, o: PrintOpts): string {
