@@ -99,7 +99,7 @@ export default function Bundles() {
     <section className="band theme-vault"><div className="wrap stack">
       <h1>Bundles</h1>
       <p className="lead">Everything here is free to download and print for your own classroom. Packs are print-ready A4 PDFs, one zip each. The whole-lesson bundles further down are built on your device, so nothing is uploaded and you do not need an account.</p>
-      <nav className="jump" aria-label="On this page">
+      <nav className="bjump" aria-label="On this page">
         <a href="#classroom-packs">Classroom packs</a><a href="#game-worksheets">Game worksheets</a><a href="#games">Games to print</a><a href="#handwriting-practice">Handwriting</a><a href="#whole-lesson">Whole-lesson bundles</a><a href="#by-sound">By vowel sound</a>
       </nav>
       <h2>Which pack do I want?</h2>

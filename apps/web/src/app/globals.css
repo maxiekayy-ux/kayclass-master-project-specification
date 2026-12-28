@@ -780,5 +780,5 @@ dl.facts.guide{margin-bottom:32px}
 .ucpack{margin:12px 0 0;font-weight:700}.ucpack a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .bundle,.uc{scroll-margin-top:96px}
 
-.jump{display:flex;flex-wrap:wrap;gap:10px}.jump a{padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-weight:700;text-decoration:none;border:2px solid rgba(255,255,255,.35)}.jump a:hover{background:#fff;color:#1F2A5A}
+.bjump{display:flex;flex-wrap:wrap;gap:10px}.bjump a{padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-weight:700;text-decoration:none;border:2px solid rgba(255,255,255,.35)}.bjump a:hover{background:#fff;color:#1F2A5A}
 #classroom-packs,#game-worksheets,#games,#handwriting-practice,#whole-lesson,#by-sound{scroll-margin-top:96px}

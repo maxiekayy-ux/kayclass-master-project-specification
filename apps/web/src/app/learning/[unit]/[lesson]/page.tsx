@@ -9,6 +9,8 @@ import { SaveLessonButton } from "../../../../components/SaveLessonButton";
 import { LessonPack } from "../../../../components/LessonPack";
 import type { PackFile } from "../../../../lib/pack";
 import { formatKb, resourcesForLesson, slug, unslug } from "../../../../lib/data";
+import gameManifest from "../../../../generated/game-worksheets.json";
+import handManifest from "../../../../generated/handwriting.json";
 
 export const dynamicParams = false;
 export const generateStaticParams = () => lessons.map((l) => ({ unit: slug(l.unitId), lesson: slug(l.id) }));
@@ -28,6 +30,9 @@ export default async function LessonPage({ params }: { params: Promise<{ unit: s
   const prev = idx > 0 ? lessonById(unit.lessonIds[idx - 1]) : undefined;
   const next = idx < unit.lessonIds.length - 1 ? lessonById(unit.lessonIds[idx + 1]) : undefined;
   const game = res.find((r) => r.type === "game");
+  // Premium extras built from the same lesson: its game worksheet and its handwriting page (see /bundles)
+  const gameWs = (gameManifest as Record<string, { label: string; file: string }[]>)[String(unit.sequence)]?.find((f) => f.file.includes(`-L${l.sequence}-`));
+  const handWs = handManifest.find((h) => h.unit === unit.sequence);
   const total = l.teacher.steps.reduce((n, s) => n + s.minutes, 0);
   const printList = res.filter((r) => ["worksheet", "flashcards", "reading", "assessment"].includes(r.type)).map((r) => ({ id: r.id, label: TYPE_LABEL[r.type], pages: r.printing?.pages ?? 0 }));
   return (
@@ -93,6 +98,15 @@ export default async function LessonPage({ params }: { params: Promise<{ unit: s
           </>)}
           <div id="pack"><LessonPack title={l.title} stamp={stamp(l)} review={reviewLabel(l)} files={res.flatMap((r): PackFile[] => r.files.map((f) => ({ type: r.type, path: f.path, format: f.format, paper: f.paper, ink: f.ink, spelling: f.spelling, sizeKb: f.sizeKb })))} /></div>
           <h3>Downloads, one by one</h3>
+          {(gameWs || handWs) && (
+            <div className="dlgroup"><h4>Extra practice</h4>
+              <ul className="files">
+                {gameWs && <li><span><strong>Game worksheet</strong><br /><span className="meta">One page, A4. A different kind of activity from the main worksheet.</span></span><a className="btn ghost small" href={`/premium/${gameWs.file}`} download>Download</a></li>}
+                {handWs && <li><span><strong>Handwriting page</strong><br /><span className="meta">Page {idx + 1} of the Unit {unit.sequence} handwriting PDF. Trace each word, then write it.</span></span><a className="btn ghost small" href={`/premium/${handWs.file}#page=${idx + 1}`} target="_blank" rel="noopener">Open</a></li>}
+              </ul>
+              <p className="meta">More like these are in <Link href="/bundles">the packs</Link>.</p>
+            </div>
+          )}
           {([["Print", ["worksheet", "flashcards", "reading", "assessment", "answer-key"]], ["Present", ["slides"]], ["Play", ["game"]]] as const).map(([group, types]) => {
             const rs = res.filter((r) => (types as readonly string[]).includes(r.type));
             return rs.length === 0 ? null : (

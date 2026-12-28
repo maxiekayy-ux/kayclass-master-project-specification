@@ -57,6 +57,7 @@ h1,h2,h3{font-family:var(--font-heading);margin:0;letter-spacing:-.01em;color:va
 .band h1{color:#fff;font-size:26pt;line-height:1.05}.band p{margin:2mm 0 0;color:#fff;opacity:.92}
 .eyebrow{font:700 9.5pt var(--font-heading);opacity:.9}
 .foot{margin-top:auto;display:flex;justify-content:space-between;font:8pt var(--font-body);color:var(--color-ink-muted)}
+.pg > :has(+ .foot){margin-bottom:3.5mm}
 .box{border:1.5pt solid var(--color-ivory-300);border-radius:4mm;padding:4mm 5mm}
 .lines i{display:block;border-bottom:1pt solid var(--color-ivory-300);height:8.5mm}
 table{border-collapse:collapse;width:100%}th,td{border:1pt solid var(--color-ivory-300);padding:2.2mm 3mm;text-align:left;vertical-align:top}
@@ -480,6 +481,41 @@ const page = await browser.newPage();
 async function pdf(html: string, name: string, landscape = false): Promise<Buffer> {
   await page.setContent(html, { waitUntil: "load" });
   await page.evaluate(() => (document as Document & { fonts: { ready: Promise<unknown> } }).fonts.ready);
+  await page.evaluate("window.__name = (f) => f");
+  // Fit pass: a page whose content is taller than the sheet is scaled down just enough to fit with a little air above the footer.
+  await page.evaluate(() => {
+    document.querySelectorAll<HTMLElement>(".pg").forEach((pg) => {
+      const foot = pg.querySelector<HTMLElement>(":scope > .foot");
+      const kids = [...pg.children].filter((e): e is HTMLElement => e instanceof HTMLElement);
+      const gap0 = foot ? foot.getBoundingClientRect().top - Math.max(0, ...kids.filter((k) => k !== foot).map((k) => k.getBoundingClientRect().bottom)) : 99;
+      if (pg.scrollHeight - pg.clientHeight <= 1 && gap0 >= 5) return;
+      for (let z = 0.98; z >= 0.78; z -= 0.02) {
+        kids.forEach((k) => { k.style.zoom = String(z); });
+        const last = Math.max(0, ...kids.filter((k) => k !== foot).map((k) => k.getBoundingClientRect().bottom));
+        const gap = foot ? foot.getBoundingClientRect().top - last : 99;
+        if (pg.scrollHeight - pg.clientHeight <= 1 && gap >= 5) break;
+      }
+    });
+  });
+  // Layout lint: pages clip overflow silently, so measure it. Reports clipped content, content touching the footer, and text wider than its box.
+  const issues: string[] = await page.evaluate(() => {
+    const out: string[] = [];
+    document.querySelectorAll<HTMLElement>(".pg").forEach((pg, pi) => {
+      const at = `p${pi + 1}`, pr = pg.getBoundingClientRect();
+      if (pg.scrollHeight - pg.clientHeight > 1) out.push(`${at} content clipped by ${pg.scrollHeight - pg.clientHeight}px`);
+      const foot = pg.querySelector<HTMLElement>(":scope > .foot");
+      const kids = [...pg.children].filter((e): e is HTMLElement => e instanceof HTMLElement && e !== foot);
+      const lastBottom = Math.max(0, ...kids.map((e) => e.getBoundingClientRect().bottom));
+      if (foot && foot.getBoundingClientRect().top - lastBottom < 6) out.push(`${at} content touches the footer (gap ${Math.round(foot.getBoundingClientRect().top - lastBottom)}px)`);
+      pg.querySelectorAll<HTMLElement>("*").forEach((e) => {
+        const r = e.getBoundingClientRect();
+        if (r.width > 0 && (r.right > pr.right + 2 || r.bottom > pr.bottom + 2)) out.push(`${at} runs off the page: ${(e.textContent || e.className || e.tagName).toString().trim().slice(0, 24)}`);
+        else if (e.children.length === 0 && (e.textContent || "").trim() && e.clientWidth > 20 && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== "visible") out.push(`${at} text cut off: ${(e.textContent || "").trim().slice(0, 24)}`);
+      });
+    });
+    return out;
+  });
+  if (issues.length) console.log(`  ⚠ ${name}: ${issues.length} layout issue(s)\n    ` + [...new Set(issues)].slice(0, 12).join("\n    "));
   const buf = Buffer.from(await page.pdf({ format: "A4", landscape, printBackground: true, preferCSSPageSize: true }));
   const n = (await PDFDocument.load(buf)).getPageCount();
   writeFileSync(`${OUT}/${name}`, buf);

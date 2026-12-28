@@ -102,6 +102,7 @@ body{font-family:var(--font-student);color:var(--color-ink);font-size:12.5pt;lin
 .draw .box{flex:1;border:1.4pt dashed ${low ? "#777" : "var(--color-ivory-300)"};border-radius:10px;margin:0 0 4px 34px}
 .selfc{margin-top:auto;padding-top:8px;display:flex;align-items:center;justify-content:flex-end;gap:10px;font-family:var(--font-heading);font-weight:700;font-size:11pt}
 .draw + .selfc{margin-top:0}
+.qs.spread{flex:1 1 auto;align-content:space-evenly}
 .selfc svg{width:9mm;height:9mm;display:block}
 .score{font-family:var(--font-heading);font-weight:800;font-size:13pt;border-radius:99px;padding:5px 16px;margin-right:auto;${low ? "border:1.6pt solid #111" : "background:var(--color-mustard-500)"}}
 .small{font-size:9pt;color:var(--color-ink-muted);font-weight:400}
@@ -207,7 +208,7 @@ export function worksheetPages(l: Lesson, o: PrintOpts): string {
     const match = hasMatching(l, lv);
     const body = itemsHtml(items, o) + (match ? matchHtml(l, items.length + 1, o) : ""); n = items.length + (match ? 1 : 0);
     const roomy = lv !== "support" && items.every((i) => i.kind === "choice");
-    return `<section class="page fill">${header(l, o, l.title, LEVEL_LABEL[lv], lv, li)}${nameLine}${canDo(l)}${lv === "support" ? vocabStrip(l, o) : ""}<div class="qs">${body}</div>${roomy ? drawBox(++n, o) : ""}${selfCheck()}</section>`;
+    return `<section class="page fill">${header(l, o, l.title, LEVEL_LABEL[lv], lv, li)}${nameLine}${canDo(l)}${lv === "support" ? vocabStrip(l, o) : ""}<div class="qs${!roomy && lv !== "support" ? " spread" : ""}">${body}</div>${roomy ? drawBox(++n, o) : ""}${selfCheck()}</section>`;
   }).join("");
 }
 export function worksheetDoc(l0: Lesson, o: PrintOpts): string {
