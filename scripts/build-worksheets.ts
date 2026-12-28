@@ -54,7 +54,19 @@ for (const l of lessons as any[]) {
   const sc = (t: string) => { const x = t.endsWith(".") ? t : `${t}.`; return x[0] + x.slice(1).toLowerCase(); };
   const sentences = [...new Map([sc(l.title), ...l.vocabulary.map((v: any) => String(v.example))].filter((t) => /^[A-Z].*\.$/.test(t)).map((t) => [t.toLowerCase(), t])).values()];
   const pm = /^The (\w+) is (on|in) the (\w+)\.$/i.exec(sentences[0] ?? "");
-  if (pm) for (const w of words) if (w !== pm[1].toLowerCase() && w !== pm[3].toLowerCase()) sentences.push(`The ${w} is ${pm[2]} the ${pm[3].toLowerCase()}.`);
+  // Extra "The X is on the Y." sentences are only made from words that read as singular nouns: "The men is" or "The run is" would be wrong.
+  const NOT_NOUN = new Set(["ten", "men", "hot", "run", "fun", "wag", "hop", "red", "nap", "clap"]);
+  if (pm) for (const w of words) if (w !== pm[1].toLowerCase() && w !== pm[3].toLowerCase() && !NOT_NOUN.has(w)) sentences.push(`The ${w} is ${pm[2]} the ${pm[3].toLowerCase()}.`);
+  // Hand-written sentences for lessons whose words cannot all fill the pattern, so every lesson still has three.
+  const EXTRA: Record<string, string[]> = {
+    "g1.u2.l5": ["Ten men are in the den.", "A hen is in the den."],
+    "g1.u3.l3": ["We run in the sun.", "The sun is fun."],
+    "g1.u3.l4": ["A dog can wag."],
+    "g1.u4.l2": ["I can hop."],
+    "g1.u4.l3": ["The bed is red."],
+    "g1.u4.l4": ["I can clap.", "I can nap."],
+  };
+  sentences.push(...(EXTRA[l.id] ?? []));
   const uniq = [...new Map(sentences.map((t) => [t.toLowerCase(), t])).values()];
   sentences.length = 0; sentences.push(...uniq);
   LS.push({ unit, k, n: l.sequence, fam, words, title: l.title, sentences, theme: themeFor(unit), ti: ((l.sequence % 6) + 6) % 6, mascot: l.sequence % 4 });
