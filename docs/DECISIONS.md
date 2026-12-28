@@ -166,3 +166,6 @@ The word searches, mazes, scrambles and missing-letter pages had no answers, so 
 ## D-73: Share card and Open Graph tags (2026-12-28)
 Shared links had no preview card. `scripts/build-premium.ts` now also writes `/premium/og.jpg` (1200x630, built from three existing pack covers, flat colours and hard shadows, no new art) and the root layout sets Open Graph and Twitter tags that use it; each page keeps its own title and description in the card. The card image URL uses `NEXT_PUBLIC_SITE_URL`, so that variable must be set when the site is eventually deployed (it defaults to localhost, as the sitemap does). Nothing deployed. Reversible.
 
+## D-74: Free tier and launch prices (2026-12-28)
+The founder asked for a lot of free content, low prices and left the call to me. Proposed in `docs/PRICING.md`: all 27 lessons, templates, games and the whole of Unit 1 stay free; paid extras are $3 per Unit Pack (Units 2-7), $4 Planner, $4 Phonics & Home Reading, $5 Assessment, and a $19 Complete Grade 1 Bundle. Documentation only: no payments, no gating, no site price display, nothing listed. The site keeps saying "free to print for your own classroom while KayClass is in pilot". Prices are unmeasured proposals. Review status is unchanged: the founder's informal view that the lessons are fine is not a recorded educational or rights sign-off. Reversible.
+
