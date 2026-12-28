@@ -600,5 +600,22 @@ for (const [file, hero, c, title, sub, chips] of COVERS) {
   await page.screenshot({ path: `${OUT}/${file}`, type: "jpeg", quality: 86 });
 }
 console.log("✓ pack covers");
+// Social share card (1200x630), built from three of the covers just made. Flat colours, hard shadows, no gradients.
+{
+  const data = (f: string) => `data:image/jpeg;base64,${readFileSync(`${OUT}/${f}`).toString("base64")}`;
+  await page.setViewportSize({ width: 1200, height: 630 });
+  await page.setContent(`<!DOCTYPE html><html><head><style>${fontFaceCss()}${cssVariables()}*{box-sizing:border-box}html,body{margin:0}body{width:1200px;height:630px;background:#FAF7F1;font-family:var(--font-body);color:#1B1647;position:relative;overflow:hidden}
+    .c{position:absolute;width:300px;height:424px;border:5px solid #1B1647;border-radius:18px;box-shadow:10px 10px 0 #1B1647;object-fit:cover;background:#fff}</style></head><body>
+    <div style="position:absolute;left:64px;top:60px;font:800 44px var(--font-heading)">Kay<span style="color:#5A31D6">Class</span></div>
+    <h1 style="position:absolute;left:64px;top:150px;width:560px;margin:0;font:800 64px/1.04 var(--font-heading);letter-spacing:-.02em">One curriculum. Every classroom format.</h1>
+    <p style="position:absolute;left:64px;top:392px;width:540px;margin:0;font:500 28px/1.35 var(--font-body);color:#55507A">Grade 1 English worksheets, slides, games and answer keys, built for real classrooms.</p>
+    <div style="position:absolute;left:0;bottom:0;right:0;height:14px;background:#5A31D6"></div>
+    <img class="c" src="${data("gameworksheets2-cover.jpg")}" style="left:640px;top:70px;transform:rotate(-5deg)">
+    <img class="c" src="${data("handwriting-cover.jpg")}" style="left:790px;top:110px;transform:rotate(1deg)">
+    <img class="c" src="${data("fun-cover.jpg")}" style="left:900px;top:80px;transform:rotate(6deg)"></body></html>`, { waitUntil: "load" });
+  await page.evaluate(() => (document as Document & { fonts: { ready: Promise<unknown> } }).fonts.ready);
+  await page.screenshot({ path: `${OUT}/og.jpg`, type: "jpeg", quality: 88 });
+  console.log("✓ share card");
+}
 await browser.close();
 

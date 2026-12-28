@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   title: { default: "KayClass: one curriculum, every classroom format", template: "%s | KayClass" },
   description: "Original primary English curriculum with matching worksheets, slides, offline games and assessments, built for real, mixed-ability classrooms.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  openGraph: { type: "website", siteName: "KayClass", images: [{ url: "/premium/og.jpg", width: 1200, height: 630, alt: "KayClass pack covers" }] },
+  twitter: { card: "summary_large_image", images: ["/premium/og.jpg"] },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#5A31D6" };
 
