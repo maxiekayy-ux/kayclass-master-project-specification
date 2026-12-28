@@ -1,0 +1,118 @@
+import type { Metadata } from "next";
+import { lessons, units, lessonsInUnit } from "@kayclass/content";
+import type { ResourceType } from "@kayclass/content/catalog";
+import { BundleCard, type BundleView } from "../../components/BundleCard";
+import { resources } from "../../lib/data";
+import { pickFile } from "../../lib/zipper";
+import gameManifest from "../../generated/game-worksheets.json";
+import playManifest from "../../generated/play-packs.json";
+
+const P = "/premium/";
+const PACKS = [
+  { id: "planner", badge: "Teacher planner", title: "The Teacher Planner Pack", cover: `${P}cover.jpg`, zip: `${P}KayClass-Teacher-Planner-Pack.zip`, mb: 11,
+    blurb: "Everything around the lessons: a designed Grade 1 English planner, a class tracker for every unit, a letter home for every unit and five award certificates.",
+    inside: ["Planner × 10 pages", "Class tracker × 7 pages", "Letters home × 7", "Certificates × 5"],
+    files: [{ label: "Planner", href: `${P}KayClass-Grade1-Teacher-Planner.pdf` }, { label: "Class tracker", href: `${P}KayClass-Grade1-Class-Tracker.pdf` }, { label: "Letters home", href: `${P}KayClass-Grade1-Letters-Home.pdf` }, { label: "Certificates", href: `${P}KayClass-Certificates.pdf` }] },
+  { id: "setup", badge: "Classroom setup", title: "The Classroom Setup Pack", cover: `${P}setup-cover.jpg`, zip: `${P}KayClass-Classroom-Setup-Pack.zip`, mb: 10,
+    blurb: "Get the room ready in an afternoon: a welcome sign, class rules posters, a jobs chart, birthday chart, timetable, name tags, picture labels and a word wall with every word from every lesson.",
+    inside: ["Welcome sign", "Rules posters × 2", "Jobs, birthdays, timetable", "Name tags × 16", "Picture labels × 16", "Word wall × 74 words"],
+    files: [{ label: "Posters", href: `${P}KayClass-Posters-Welcome-and-Rules.pdf` }, { label: "Charts", href: `${P}KayClass-Charts-Jobs-Birthdays-Timetable.pdf` }, { label: "Name tags and labels", href: `${P}KayClass-Name-Tags-and-Labels.pdf` }, { label: "Word wall", href: `${P}KayClass-Word-Wall.pdf` }] },
+  { id: "reading", badge: "Phonics and reading", title: "The Phonics & Home Reading Pack", cover: `${P}reading-cover.jpg`, zip: `${P}KayClass-Phonics-and-Home-Reading-Pack.zip`, mb: 13,
+    blurb: "A sound wall with every letter sound and word family from the lessons, star word cards and bingo, a take-home reader with one page for every lesson, and a reading log children colour in.",
+    inside: ["Letter sound cards × 8", "Word family houses × 18", "Star word cards × 17", "Bingo boards × 4", "Take-home reader × 27 pages", "Reading log and star chart"],
+    files: [{ label: "Sound wall", href: `${P}KayClass-Sound-Wall.pdf` }, { label: "Star words and bingo", href: `${P}KayClass-Star-Words-Cards-and-Bingo.pdf` }, { label: "Take-home reader", href: `${P}KayClass-Take-Home-Reader.pdf` }, { label: "Reading log", href: `${P}KayClass-Reading-Log.pdf` }] },
+  { id: "assessment", badge: "Assessment", title: "The Assessment Pack", cover: `${P}assessment-cover.jpg`, zip: `${P}KayClass-Assessment-Pack.zip`, mb: 11,
+    blurb: "A two-page check for every unit with an answer key and read-aloud script, a class record sheet, a one-to-one speaking check and an \u201cI can\u201d page children colour in themselves. Built for planning the next lesson, not for grading.",
+    inside: ["Unit checks × 7", "Answer keys and scripts × 7", "Class record sheets × 7", "Speaking checks × 7", "I can self-assessment × 7"],
+    files: [{ label: "Unit checks", href: `${P}KayClass-Unit-Checks.pdf` }, { label: "Answer keys", href: `${P}KayClass-Unit-Checks-Answer-Keys.pdf` }, { label: "Record sheets", href: `${P}KayClass-Class-Record-Sheets.pdf` }, { label: "Speaking and self-assessment", href: `${P}KayClass-Speaking-and-Self-Assessment.pdf` }] },
+  { id: "rewards", badge: "Rewards", title: "The Rewards & Celebrations Pack", cover: `${P}rewards-cover.jpg`, zip: `${P}KayClass-Rewards-and-Celebrations-Pack.zip`, mb: 6,
+    blurb: "Small ways to notice the good stuff: brag tags children wear, reward coupons they can hand in, bookmarks that track the books they finish, a star chart, a sticker week and a class reward jar.",
+    inside: ["Brag tags × 24", "Reward coupons × 16, plus 8 blank", "Bookmarks × 10", "Star chart, sticker week, reward jar"],
+    files: [{ label: "Brag tags", href: `${P}KayClass-Brag-Tags.pdf` }, { label: "Reward coupons", href: `${P}KayClass-Reward-Coupons.pdf` }, { label: "Bookmarks", href: `${P}KayClass-Bookmarks.pdf` }, { label: "Reward charts", href: `${P}KayClass-Reward-Charts.pdf` }] }
+];
+
+ 
+const GAME_UNITS: Record<string, { title: string; fams: string; blurb: string }> = {
+  "2": { title: "Unit 2", fams: "-ug, -og, -ig, -in, -en", blurb: "Five game-style worksheets for the Unit 2 word families" },
+  "3": { title: "Unit 3", fams: "-ot, -et, -un, -ag", blurb: "Four game-style worksheets for the Unit 3 word families" },
+  "4": { title: "Unit 4", fams: "-ock, -op, -ed, -ap", blurb: "Four game-style worksheets for the Unit 4 word families" },
+  "5": { title: "Unit 5", fams: "-ill, -ack, -ing", blurb: "Three game-style worksheets for the Unit 5 word families" },
+};
+const FORMAT_NAMES = ["a matching game", "a word search", "a roll-and-read board game", "a maze", "a sentence scramble", "missing letters"];
+const GAME_PACKS = Object.entries(gameManifest).filter(([u]) => GAME_UNITS[u]).map(([u, fl]) => ({
+  id: `gameworksheets${u}`, badge: "Premium worksheets", title: `The ${GAME_UNITS[u].title} Game Worksheets`, cover: `${P}gameworksheets${u}-cover.jpg`, zip: `${P}KayClass-Unit-${u}-Game-Worksheets.zip`, mb: 1,
+  blurb: `${GAME_UNITS[u].blurb}. Every page plays a different way, from ${FORMAT_NAMES.slice(0, 3).join(", ")} to ${FORMAT_NAMES.slice(3).join(", ")}. Pictures come from the KayClass library.`,
+  inside: [`Word families ${GAME_UNITS[u].fams}`, "A different activity on every page", "Star to colour and a character on each sheet", "Print-ready A4, one page each"],
+  files: fl.map((f) => ({ label: f.label, href: `${P}${f.file}` })),
+}));
+const PLAY_PACK = {
+  id: "funpack", badge: "Games to print", title: "The Fun & Games Pack", cover: `${P}fun-cover.jpg`, zip: `${P}KayClass-Fun-and-Games-Pack.zip`, mb: 3,
+  blurb: "Seven printable games for every unit, built from the unit's own words: bingo with call cards, word dominoes, a roll-two-dice grid, a colour-by-word mystery picture, a make-it-yourself spinner and a cut-and-build sentence game.",
+  inside: ["Bingo: 4 boards and call cards", "Word dominoes to cut out", "Roll-and-read dice grid", "Mystery picture, spinner, sentence builder"],
+  files: playManifest.map((f) => ({ label: `Unit ${f.unit} play pack`, href: `${P}${f.file}` })),
+};
+const ALL_PACKS = [...PACKS, ...GAME_PACKS, PLAY_PACK];
+
+export const metadata: Metadata = { title: "Bundles", description: "Premium collections, phonics packs, whole units and whole sets of resources, each in one free download." };
+
+const view = (id: string, title: string, blurb: string, items: typeof resources, folders: boolean, badge?: string): BundleView => ({
+  id, title, blurb, items, folders, badge, count: items.length,
+  mb: items.reduce((n, r) => n + (pickFile(r)?.sizeKb ?? 0), 0) / 1024,
+  covers: [], previews: items.slice(0, 3).map((r) => r.preview),
+});
+
+export default function Bundles() {
+  const unitBundles = units.map((u) => {
+    const ids = new Set(lessonsInUnit(u.id).map((l) => l.id));
+    return view(`unit-${u.sequence}`, `Unit ${u.sequence}: ${u.title}`, `Every worksheet, slide deck, flashcard set, game and quick check for the ${ids.size} lessons, one folder per lesson.`, resources.filter((r) => ids.has(r.lessonId)), true);
+  });
+  const typeBundle = (t: ResourceType, title: string, blurb: string) => view(`all-${t}`, title, blurb, resources.filter((r) => r.type === t), false);
+  const kinds = (ts: ResourceType[], ids?: Set<string>) => resources.filter((r) => ts.includes(r.type) && (!ids || ids.has(r.lessonId)));
+  const vowelName: Record<string, string> = { a: "short a", e: "short e", i: "short i", o: "short o", u: "short u" };
+  const vowelPacks = ["a", "e", "i", "o", "u"].map((v) => {
+    const ids = new Set(lessons.filter((l) => l.phonics.some((p) => p.grapheme === v)).map((l) => l.id));
+    return view(`vowel-${v}`, `The ${vowelName[v]} pack`, `Worksheets, flashcards, slides and games for the ${ids.size} lessons that practise ${vowelName[v]}, one folder per lesson.`, kinds(["worksheet", "flashcards", "slides", "game"], ids), true, "Phonics pack");
+  });
+  const premium = [
+    view("print-and-go", "Print and Go", `Every worksheet, answer key, quick check, flashcard set and reading page for all ${lessons.length} lessons. Plan the week, hit print, done.`, kinds(["worksheet", "answer-key", "assessment", "flashcards", "reading"]), true, "Teacher favourite"),
+    view("projector", "The Projector Pack", `Every slide deck and every class game, ready for the front of the room. The games work with the internet off.`, kinds(["slides", "game"]), true, "Front of class"),
+  ];
+  const sets = [
+    typeBundle("slides", "All slide decks", "A classroom slide deck for every lesson."),
+    typeBundle("answer-key", "All answer keys", "The answer key for every worksheet and quick check."),
+    typeBundle("reading", "All reading pages", "A decodable reading page for every lesson."),
+    typeBundle("worksheet", "All worksheets", `The worksheet for every one of the ${lessons.length} lessons, ready to print.`),
+    typeBundle("flashcards", "All flashcards", "Cut-out picture and word cards for every lesson."),
+    typeBundle("assessment", "All quick checks", "A short check for every lesson, to see who needs another go."),
+    typeBundle("game", "All class games", "A game for every lesson. Each is one file that works with the internet off."),
+  ];
+  return (
+    <section className="band theme-vault"><div className="wrap stack">
+      <h1>Bundles</h1>
+      <p className="lead">Premium collections, phonics packs, whole units, or one kind of resource for every lesson, each in a single zip. It is built on your device. Nothing is uploaded and you do not need an account.</p>
+      <h2>Premium collections</h2>
+      {ALL_PACKS.map((k) => (
+        <article key={k.id} className="bundle premium flagship" data-testid="premium-pack">
+          <div className="bundlepics" aria-hidden><img className="bp bp0" src={k.cover} alt="" width={200} loading="lazy" /></div>
+          <div className="bundlebody">
+            <span className="bbadge">{k.badge}</span>
+            <h2>{k.title}</h2>
+            <p>{k.blurb}</p>
+            <ul className="inside" aria-label="What is inside">{k.inside.map((x) => <li key={x}>{x}</li>)}</ul>
+            <p className="meta"><span>{k.files.length} PDFs, A4</span><span>About {k.mb} MB</span><span>Free</span></p>
+            <div className="actions"><a className="btn" href={k.zip} download>Download all {k.files.length} (zip)</a></div>
+            <p className="meta">{k.files.map((f, i) => <span key={f.href}>{i ? " · " : ""}<a href={f.href} download>{f.label}</a></span>)}</p>
+          </div>
+        </article>
+      ))}
+      <div className="bundlegrid feature">{premium.map((b) => <BundleCard key={b.id} b={b} />)}</div>
+      <h2>Phonics packs by vowel sound</h2>
+      <div className="bundlegrid">{vowelPacks.map((b) => <BundleCard key={b.id} b={b} />)}</div>
+      <h2>Whole units</h2>
+      <div className="bundlegrid">{unitBundles.map((b) => <BundleCard key={b.id} b={b} />)}</div>
+      <h2>One kind, every lesson</h2>
+      <div className="bundlegrid">{sets.map((b) => <BundleCard key={b.id} b={b} />)}</div>
+      <p className="meta">Each bundle uses A4, full colour and British spelling. For US Letter, low-ink or your own name on every PDF, use the lesson page or unit page instead. Lessons are pilot drafts that no teacher has reviewed yet.</p>
+    </div></section>
+  );
+}

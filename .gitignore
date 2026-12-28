@@ -1,0 +1,10 @@
+node_modules
+.next
+dist
+*.log
+.env
+.env.*
+!.env.example
+apps/web/public/downloads
+apps/web/src/generated
+.tmp

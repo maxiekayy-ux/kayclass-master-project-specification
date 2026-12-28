@@ -1,0 +1,16 @@
+{
+  "name": "@kayclass/render",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bank": "./src/bank.ts",
+    "./game-export": "./src/game-export.ts",
+    "./fonts": "./src/fonts.ts",
+    "./print": "./src/print.ts",
+    "./slides": "./src/slides.ts"
+  }
+}

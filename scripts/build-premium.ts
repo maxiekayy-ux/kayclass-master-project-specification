@@ -1,0 +1,564 @@
+/**
+ * Builds the KayClass Teacher Planner Pack from the real curriculum data (units, lessons, words, "I can" statements).
+ * Output: apps/web/public/premium/*.pdf, a zip, and a cover preview. Run after build:resources (it never touches /downloads).
+ * Nothing here makes a claim about outcomes: it is a planner, a class tracker, letters home and certificates.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { PDFDocument } from "pdf-lib";
+import JSZip from "jszip";
+import { svg } from "@kayclass/art";
+import { lessons, lessonsInUnit, units } from "@kayclass/content";
+import { cssVariables } from "@kayclass/design-tokens";
+import { fontFaceCss } from "@kayclass/render/fonts";
+import { playwright } from "./lib/pw";
+import { PAL_WEBP } from "../packages/art/src/pals-data";
+
+const OUT = "apps/web/public/premium";
+mkdirSync(OUT, { recursive: true });
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const UCOL = ["#6B3FEA", "#E8453C", "#1F74E0", "#0E8F7E", "#D6338F", "#C77D00", "#5A31D6"];
+const fox = `data:image/webp;base64,${PAL_WEBP.pal0}`;
+const FLAT = (f: string) => `data:image/${f.endsWith(".png") ? "png" : "webp"};base64,${readFileSync(f).toString("base64")}`;
+const PALS = [0, 1, 2, 3].map((i) => `data:image/webp;base64,${PAL_WEBP[`pal${i}`]}`);
+const OBJ = (k: string) => FLAT(`packages/art/assets/${k}.png`);
+const T = "apps/web/public/templates/";
+const STK: Record<string, string> = { rainbow: FLAT(`${T}sticker-rainbow.webp`), star: FLAT(`${T}sticker-star.webp`), trophy: FLAT(`${T}sticker-trophy.webp`), medal: FLAT(`${T}sticker-medal.webp`), books: OBJ("stack"), pencils: OBJ("pen"), clock: OBJ("clock") };
+/** A flat 2D scene: polka-dot colour panel, a ground band, the cast and objects in white badges with a hard (unblurred) shadow. No gradients or gloss. */
+function scene(o: { bg: string; pals: number[]; objs: string[]; ratio: number; style: string; tops?: [string, string][] }): string {
+  const PH = 64, OS = 27, GAP = 3, n = o.pals.length + o.objs.length;
+  const k = Math.min(1, (o.ratio * 100 - 10) / (o.pals.length * 0.8 * PH + o.objs.length * OS + (n - 1) * GAP));
+  const ph = PH * k, os = OS * k, ground = `color-mix(in srgb,${o.bg} 72%,#1B1647)`;
+  const items: string[] = [];
+  for (let i = 0; i < Math.max(o.pals.length, o.objs.length); i++) {
+    if (o.objs[i]) items.push(`<span style="flex:none;width:${os}cqh;height:${os}cqh;border-radius:50%;background:#fff;border:0.9cqh solid #1B1647;display:grid;place-items:center;margin-bottom:${i % 2 ? 30 : 14}cqh;box-shadow:1.2cqh 1.2cqh 0 #1B1647"><img src="${OBJ(o.objs[i])}" style="width:74%;height:74%;object-fit:contain"></span>`);
+    if (o.pals[i] !== undefined) items.push(`<img src="${PALS[o.pals[i]]}" style="flex:none;width:${ph}cqh;height:${ph}cqh;margin:0 ${-0.1 * ph}cqh">`);
+  }
+  const tops = (o.tops ?? []).map(([st, pos]) => `<img src="${STK[st]}" style="position:absolute;${pos};height:20cqh">`).join("");
+  return `<div style="position:relative;overflow:hidden;container-type:size;background-color:${o.bg};background-image:radial-gradient(circle,rgba(255,255,255,.22) 1cqh,transparent 1.1cqh);background-size:8cqh 8cqh;${o.style}">
+    <div style="position:absolute;width:70cqh;height:70cqh;border-radius:50%;background:rgba(255,255,255,.16);left:-14cqh;top:-22cqh"></div>
+    <div style="position:absolute;width:52cqh;height:52cqh;border-radius:50%;background:rgba(255,255,255,.12);right:-10cqh;top:18cqh"></div>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:17cqh;background:${ground}"></div>${tops}
+    <div style="position:absolute;left:0;right:0;bottom:7cqh;display:flex;justify-content:center;align-items:flex-end;gap:${GAP * k}cqh">${items.join("")}</div></div>`;
+}
+const sticker = (n: string, css: string) => `<img src="${STK[n]}" alt="" style="position:absolute;${css}">`;
+const real = (k: string) => !k.includes(":") && !k.startsWith("swatch");
+const strip = (words: { image: string }[]) => words.filter((v) => real(v.image)).slice(0, 5).map((v) => `<span class="pic">${svg(v.image)}</span>`).join("");
+
+const BASE = (size: string) => `${fontFaceCss()}
+${cssVariables()}
+@page{size:${size};margin:0}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:var(--font-student);color:var(--color-ink);font-size:11.5pt;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,h3{font-family:var(--font-heading);margin:0;letter-spacing:-.01em;color:var(--color-ink)}
+.pg{width:210mm;height:297mm;padding:14mm 15mm;position:relative;overflow:hidden;break-after:page;display:flex;flex-direction:column}
+.pg:last-child{break-after:auto}
+.pic{display:inline-block;width:15mm;height:15mm}.pic svg{width:100%;height:100%;display:block}
+.band{border-radius:6mm;padding:7mm 9mm;color:#fff;background:var(--c,#5A31D6);position:relative}
+.band h1{color:#fff;font-size:26pt;line-height:1.05}.band p{margin:2mm 0 0;color:#fff;opacity:.92}
+.eyebrow{font:700 9.5pt var(--font-heading);opacity:.9}
+.foot{margin-top:auto;display:flex;justify-content:space-between;font:8pt var(--font-body);color:var(--color-ink-muted)}
+.box{border:1.5pt solid var(--color-ivory-300);border-radius:4mm;padding:4mm 5mm}
+.lines i{display:block;border-bottom:1pt solid var(--color-ivory-300);height:8.5mm}
+table{border-collapse:collapse;width:100%}th,td{border:1pt solid var(--color-ivory-300);padding:2.2mm 3mm;text-align:left;vertical-align:top}
+th{background:var(--color-forest-100);font:700 9.5pt var(--font-heading)}
+`;
+
+const units7 = units.map((u, i) => ({ u, i, ls: lessonsInUnit(u.id) }));
+const totalLessons = units7.reduce((n, x) => n + x.ls.length, 0);
+const totalWeeks = units7.reduce((n, x) => n + x.u.weeks, 0);
+const FOOT = (t: string) => `<div class="foot"><span>KayClass · ${t}</span><span>Free pilot draft: lessons have not been reviewed by a teacher yet</span></div>`;
+
+// ---------------- Planner ----------------
+function planner(): string {
+  const cover = `<section class="pg" style="background:linear-gradient(150deg,#4B2BB8,#1B1647 70%);color:#fff;justify-content:space-between">
+    <div><div class="eyebrow" style="color:#FFC21A;font-size:13pt">KayClass</div>${scene({ bg: "#FFB800", pals: [0, 3], objs: ["book", "clock", "pen"], ratio: 1.8, style: "height:100mm;border-radius:8mm;margin-top:5mm;border:1.2mm solid #fff", tops: [["star", "right:5cqh;top:5cqh"]] })}</div>
+    <div><h1 style="color:#fff;font-size:44pt;line-height:1;max-width:11ch">Grade 1 English Teacher Planner</h1>
+      <p style="font-size:14pt;max-width:30ch;opacity:.9">${units.length} units · ${totalLessons} lessons · about ${totalWeeks} weeks of teaching, with a class tracker and a letter home for every unit.</p></div>
+    <div style="font:600 12pt var(--font-heading);line-height:2">Class ______________________<br>Teacher ____________________<br>Year ______________________</div></section>`;
+  const sample = lessonsInUnit(units[0].id)[0].teacher.steps;
+  const how = `<section class="pg"><div class="band" style="--c:#6B3FEA"><div class="eyebrow">Start here</div><h1>How to use this planner</h1></div>
+    <ol style="font-size:12.5pt;line-height:1.55;margin:7mm 0 5mm;padding-left:6mm">
+      <li><b>Pick the unit.</b> The year-at-a-glance page shows the order and about how many weeks each unit takes.</li>
+      <li><b>Print the lesson pack</b> from the KayClass website: worksheet, flashcards, answer key and quick check. Open the slides or game on the classroom screen.</li>
+      <li><b>Teach the lesson.</b> Every lesson has the same shape, so children know what comes next (below).</li>
+      <li><b>Mark the tracker</b> at the end of each lesson. Use a tick for secure, a dash for getting there, a circle for needs another go.</li>
+      <li><b>Send the letter home</b> at the start of the unit. It lists the words and gives one thing to try at home.</li></ol>
+    <h2 style="font-size:15pt;margin-bottom:3mm">A lesson, step by step (example from Unit 1, lesson 1)</h2>
+    <table><tr><th style="width:24%">Step</th><th style="width:12%">Minutes</th><th>What happens</th></tr>
+    ${sample.map((s) => `<tr><td><b>${esc(s.phase)}</b></td><td>${s.minutes}</td><td>${esc(s.instruction)}</td></tr>`).join("")}</table>
+    <p style="font-size:9.5pt;color:var(--color-ink-muted);margin-top:4mm">Times are suggestions. Shorten the practice or the game if your lesson is shorter.</p>${FOOT("How to use")}</section>`;
+  const glance = `<section class="pg"><div class="band" style="--c:#1F74E0"><div class="eyebrow">The whole year</div><h1>Year at a glance</h1><p>${units.length} units, in the order we suggest teaching them.</p></div>
+    <table style="margin-top:6mm"><tr><th>Unit</th><th>What children learn</th><th style="width:15%">Lessons</th><th style="width:13%">Weeks</th></tr>
+    ${units7.map(({ u, i, ls }) => `<tr><td><b style="color:${UCOL[i % 7]}">${u.sequence}. ${esc(u.title)}</b></td><td>${esc(u.bigIdea)}</td><td>${ls.length}</td><td>about ${u.weeks}</td></tr>`).join("")}</table>
+    <div class="box" style="margin-top:6mm"><h3 style="font-size:12pt;margin-bottom:2mm">Your notes</h3><div class="lines"><i></i><i></i><i></i><i></i></div></div>${FOOT("Year at a glance")}</section>`;
+  const perUnit = units7.map(({ u, i, ls }) => `<section class="pg"><div class="band" style="--c:${UCOL[i % 7]}"><div class="eyebrow">Unit ${u.sequence} · ${ls.length} lessons · about ${u.weeks} weeks</div><h1>${esc(u.title)}</h1><p>${esc(u.bigIdea)}</p></div>
+    <div style="display:grid;gap:3.5mm;margin-top:5mm">${ls.map((l) => `<div class="box" style="display:grid;grid-template-columns:1fr auto;gap:4mm;align-items:center">
+      <div><h3 style="font-size:13pt">Lesson ${l.id.split(".l")[1]}: ${esc(l.title)} <span style="font:500 9pt var(--font-body);color:var(--color-ink-muted)">· ${l.durationMinutes} min</span></h3>
+      <ul style="margin:1.5mm 0 0;padding-left:5mm;font-size:10.5pt">${l.objectives.map((o) => `<li>${esc(o.studentText)}</li>`).join("")}</ul></div>
+      <div style="display:flex;gap:1.5mm;max-width:80mm;flex-wrap:wrap;justify-content:flex-end">${strip(l.vocabulary)}</div></div>`).join("")}</div>
+    <div class="box" style="margin-top:5mm"><h3 style="font-size:12pt;margin-bottom:2mm">Notes for this unit</h3><div class="lines"><i></i><i></i><i></i></div></div>${FOOT(`Unit ${u.sequence}`)}</section>`).join("");
+  return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>KayClass Grade 1 English Teacher Planner</title><style>${BASE("A4")}</style></head><body>${cover}${how}${glance}${perUnit}</body></html>`;
+}
+
+// ---------------- Class tracker ----------------
+function tracker(): string {
+  const pages = units7.map(({ u, i, ls }) => `<section class="pg" style="padding-top:11mm"><div class="band" style="--c:${UCOL[i % 7]};padding:4.5mm 8mm"><div class="eyebrow">Class tracker · Unit ${u.sequence}</div><h1 style="font-size:19pt">${esc(u.title)}</h1></div>
+    <p style="font-size:9pt;margin:2mm 0">✓ secure &nbsp; – getting there &nbsp; ○ needs another go &nbsp;·&nbsp; Class ____________ &nbsp; Date started ____________</p>
+    <table style="font-size:9pt"><tr><th style="width:42mm">Name</th>${ls.map((l) => `<th>L${l.id.split(".l")[1]}<br><span style="font:400 7.5pt var(--font-body)">${esc(l.title)}</span></th>`).join("")}<th style="width:30mm">Notes</th></tr>
+    ${Array.from({ length: 26 }, () => `<tr style="height:8.2mm"><td></td>${ls.map(() => "<td></td>").join("")}<td></td></tr>`).join("")}</table>${FOOT(`Unit ${u.sequence} tracker`)}</section>`).join("");
+  return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>KayClass class tracker</title><style>${BASE("A4")}</style></head><body>${pages}</body></html>`;
+}
+
+// ---------------- Letters home ----------------
+function letters(): string {
+  const pages = units7.map(({ u, i, ls }) => {
+    const words = [...new Set(ls.flatMap((l) => l.vocabulary.map((v) => v.word)))].slice(0, 14);
+    const sentence = ls[0].reading.sentences[0];
+    return `<section class="pg"><div class="band" style="--c:${UCOL[i % 7]}"><div class="eyebrow">Letter home · Unit ${u.sequence}</div><h1>${esc(u.title)}</h1></div>
+    <div style="font-size:12.5pt;line-height:1.6;margin-top:7mm"><p style="margin:0 0 4mm">Date ______________</p><p>Dear families,</p>
+    <p>For the next ${u.weeks === 1 ? "week" : `${Math.round(u.weeks)} weeks or so`} in English we are working on this idea: <b>${esc(u.bigIdea)}</b></p>
+    <p>Words your child will meet:</p><p style="font:700 14pt var(--font-student);line-height:1.8;background:var(--color-mustard-100);border-radius:4mm;padding:3mm 5mm">${words.map(esc).join(" · ")}</p>
+    <p><b>One thing to try at home:</b> ask your child to read this sentence aloud to you, pointing at each word: <i>“${esc(sentence)}”</i> Then take turns finding things at home that match the words.</p>
+    <p>Short and happy is best: five minutes a few times a week is plenty. Thank you for your support.</p>
+    <p style="margin-top:8mm">Warm regards,<br><br>______________________ &nbsp;(teacher)</p></div>${FOOT(`Letter home · Unit ${u.sequence}`)}</section>`;
+  }).join("");
+  return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>KayClass letters home</title><style>${BASE("A4")}</style></head><body>${pages}</body></html>`;
+}
+
+// ---------------- Certificates ----------------
+function certificates(): string {
+  const DESIGNS = [["stars", "Super Star Award", "for reading with a big voice and trying hard every day"], ["kind", "Kindness Award", "for being a kind friend and helping others"],
+    ["space", "Space Superstar Award", "for aiming high and reaching for the stars"], ["jungle", "Great Effort Award", "for never giving up, even when it was tricky"]];
+  const img = (id: string) => `data:image/webp;base64,${readFileSync(`apps/web/public/templates/cert-${id}.webp`).toString("base64")}`;
+  const pages = DESIGNS.map(([id, t, r]) => `<section style="width:297mm;height:210mm;position:relative;break-after:page;background:url(${img(id)}) center/cover;display:grid;place-items:center;text-align:center">
+    <div style="width:62%;color:#1B1647"><h1 style="font-size:36pt;line-height:1.05">${t}</h1><p style="font-size:12pt;margin:3mm 0 1mm">is proudly given to</p><p style="font:700 24pt var(--font-student);border-bottom:1.5pt solid #1B1647;margin:0 12% 3mm">&nbsp;</p>
+    <p style="font-size:13pt;margin:0 0 8mm">${r}</p><div style="display:flex;justify-content:space-between;font-size:10pt"><span style="border-top:1.2pt solid #1B1647;padding-top:1mm;width:42%">Teacher</span><span style="border-top:1.2pt solid #1B1647;padding-top:1mm;width:42%">Date</span></div></div></section>`).join("");
+  const party = `<section style="width:297mm;height:210mm;position:relative;background:#FFFBF0;display:flex;padding:10mm;gap:9mm;align-items:center">
+    <div style="position:absolute;inset:5mm;border:2.5mm solid transparent;border-radius:9mm;background:linear-gradient(#FFFBF0,#FFFBF0) padding-box,linear-gradient(90deg,#E8453C,#FFB800,#12A67A,#1F74E0,#6B3FEA,#D6338F) border-box"></div>
+    ${scene({ bg: "#6B3FEA", pals: [0], objs: [], ratio: 0.8, style: "flex:none;width:140mm;height:176mm;border-radius:8mm", tops: [["trophy", "left:8cqh;top:7cqh;height:22cqh"], ["star", "right:8cqh;top:10cqh"], ["medal", "right:10cqh;top:36cqh;height:16cqh"]] })}
+    <div style="position:relative;flex:1;text-align:center;color:#1B1647"><div style="font:700 13pt var(--font-heading);color:#D6338F">Hip hip hooray!</div><h1 style="font-size:40pt;line-height:1.02;margin-top:2mm">Class Celebration Award</h1>
+      <p style="font-size:12pt;margin:6mm 0 1mm">is proudly given to</p><p style="font:700 24pt var(--font-student);border-bottom:1.5pt solid #1B1647;margin:0 6% 4mm">&nbsp;</p>
+      <p style="font-size:13pt;margin:0 0 12mm">for a brilliant ________________________</p>
+      <div style="display:flex;justify-content:space-between;font-size:10pt;padding:0 4%"><span style="border-top:1.2pt solid #1B1647;padding-top:1mm;width:44%">Teacher</span><span style="border-top:1.2pt solid #1B1647;padding-top:1mm;width:44%">Date</span></div></div></section>`;
+  return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>KayClass certificates</title><style>${BASE("A4 landscape")}</style></head><body>${pages}${party}</body></html>`;
+}
+
+
+// ================= Classroom Setup Pack =================
+const RAINBOW = ["#E8453C", "#FFB800", "#12A67A", "#1F74E0", "#6B3FEA", "#D6338F"];
+const doc = (title: string, body: string, extra = "") => `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${BASE("A4")}${extra}</style></head><body>${body}</body></html>`;
+const SFOOT = (t: string) => `<div class="foot"><span>KayClass · Classroom Setup Pack · ${t}</span><span>Free to print for your own classroom</span></div>`;
+
+function posters(): string {
+  const word = (w: string, off: number) => [...w].map((ch, i) => `<span style="color:${RAINBOW[(i + off) % RAINBOW.length]}">${esc(ch)}</span>`).join("");
+  const welcome = `<section class="pg" style="background:#FFF7E3;align-items:center;justify-content:center;text-align:center">
+    <div style="position:absolute;inset:9mm;border:3mm dashed #FFB800;border-radius:12mm"></div>
+    <div style="font:800 64pt/1 var(--font-heading);letter-spacing:-.02em">${word("Welcome", 0)}</div>
+    <div style="font:800 34pt/1.2 var(--font-heading);color:#1B1647;margin-top:4mm">to our class</div>
+    ${scene({ bg: "#1F74E0", pals: [0, 1, 3], objs: ["bag", "book"], ratio: 1.6, style: "width:168mm;height:104mm;border-radius:9mm;margin:9mm 0;border:1.2mm solid #1B1647", tops: [["rainbow", "left:5cqh;top:5cqh;height:18cqh"], ["star", "right:6cqh;top:6cqh"]] })}
+    <div style="font:700 22pt var(--font-heading);color:#1B1647">Class ____________________</div>
+    <div style="font:600 15pt var(--font-heading);color:#55507A;margin-top:5mm">Teacher ____________________</div></section>`;
+  const RULES = ["We listen when others speak.", "We use kind words.", "We walk inside.", "We look after our things.", "We try our best."];
+  const rules = `<section class="pg"><div class="band" style="--c:#6B3FEA;text-align:center;padding:9mm 38mm">${sticker("rainbow", "left:5mm;top:50%;transform:translateY(-50%);height:22mm")}<h1 style="font-size:40pt">Our class rules</h1>${sticker("star", "right:7mm;top:50%;transform:translateY(-50%);height:24mm")}</div>
+    <ol style="list-style:none;padding:0;margin:9mm 0 0;display:grid;gap:6mm">${RULES.map((r, i) => `<li style="display:flex;align-items:center;gap:7mm;background:color-mix(in srgb,${RAINBOW[i]} 14%,#fff);border:2pt solid ${RAINBOW[i]};border-radius:7mm;padding:6mm 8mm;font:700 25pt var(--font-student)"><span style="flex:none;width:17mm;height:17mm;border-radius:50%;background:${RAINBOW[i]};color:#fff;display:grid;place-items:center;font:800 22pt var(--font-heading)">${i + 1}</span>${r}</li>`).join("")}</ol>
+    <p style="text-align:center;font:600 13pt var(--font-heading);color:#55507A;margin-top:8mm">Signed by everyone in our class:</p><div class="lines" style="margin:0 10mm"><i></i><i></i></div>${SFOOT("Rules poster")}</section>`;
+  const blankRules = `<section class="pg"><div class="band" style="--c:#12A67A;text-align:center;padding:9mm 38mm">${sticker("rainbow", "left:5mm;top:50%;transform:translateY(-50%);height:22mm")}<h1 style="font-size:40pt">Our class rules</h1><p>Write your own with your class.</p></div>
+    <ol style="list-style:none;padding:0;margin:9mm 0 0;display:grid;gap:6mm">${RAINBOW.slice(0, 5).map((c, i) => `<li style="display:flex;align-items:center;gap:7mm;border:2pt solid ${c};border-radius:7mm;padding:6mm 8mm;min-height:30mm"><span style="flex:none;width:17mm;height:17mm;border-radius:50%;background:${c};color:#fff;display:grid;place-items:center;font:800 22pt var(--font-heading)">${i + 1}</span></li>`).join("")}</ol>${SFOOT("Rules poster (blank)")}</section>`;
+  return doc("KayClass posters", welcome + rules + blankRules);
+}
+
+function charts(): string {
+  const JOBS = ["Line leader", "Door holder", "Board cleaner", "Book helper", "Plant carer", "Light monitor", "Pencil checker", "Messenger", "Tidy-up star", "Calendar helper"];
+  const jobs = `<section class="pg"><div class="band" style="--c:#1F74E0"><div class="eyebrow">This week</div><h1>Our class jobs</h1>${sticker("pencils", "right:8mm;top:50%;transform:translateY(-50%);height:30mm")}</div>
+    <table style="margin-top:6mm;font-size:14pt"><tr><th style="font-size:12pt">Job</th><th style="font-size:12pt">Who is helping this week</th></tr>${JOBS.map((j, i) => `<tr style="height:19mm"><td style="font-weight:700;border-left:4mm solid ${RAINBOW[i % 6]}">${j}</td><td></td></tr>`).join("")}</table>${SFOOT("Class jobs")}</section>`;
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const bday = `<section class="pg"><div class="band" style="--c:#D6338F"><div class="eyebrow">Happy birthday!</div><h1>Our birthdays</h1></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;margin-top:6mm;flex:1">${MONTHS.map((m, i) => `<div style="border:2pt solid ${RAINBOW[i % 6]};border-radius:5mm;padding:3mm 4mm;background:color-mix(in srgb,${RAINBOW[i % 6]} 9%,#fff)"><b style="font:800 14pt var(--font-heading);color:${RAINBOW[i % 6]}">${m}</b><div class="lines"><i></i><i></i><i></i><i></i></div></div>`).join("")}</div>${SFOOT("Birthday chart")}</section>`;
+  const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+  const tt = `<section class="pg"><div class="band" style="--c:#0E8F7E"><div class="eyebrow">Our week</div><h1>Timetable</h1>${sticker("books", "right:8mm;top:50%;transform:translateY(-50%);height:30mm")}</div>
+    <table style="margin-top:6mm;flex:1"><tr><th style="width:17mm">Time</th>${DAYS.map((d, i) => `<th style="background:color-mix(in srgb,${RAINBOW[i]} 22%,#fff)">${d}</th>`).join("")}</tr>${Array.from({ length: 8 }, () => `<tr style="height:25mm"><td></td>${DAYS.map(() => "<td></td>").join("")}</tr>`).join("")}</table>${SFOOT("Timetable")}</section>`;
+  return doc("KayClass charts", jobs + bday + tt);
+}
+
+function tagsAndLabels(): string {
+  const card = (inner: string, c: string) => `<div style="border:2.2pt solid ${c};border-radius:6mm;background:color-mix(in srgb,${c} 10%,#fff);display:flex;align-items:center;gap:5mm;padding:4mm 6mm;overflow:hidden">${inner}</div>`;
+  const grid = (cells: string[]) => `<div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr);gap:6mm;flex:1;margin-top:4mm">${cells.join("")}</div>`;
+  const TAG_PICS = ["cat", "dog", "pig", "hen", "frog", "bug", "bat", "sun"];
+  const tagPage = (off: number) => `<section class="pg"><p style="margin:0;font:600 10pt var(--font-heading);color:#55507A">Name tags · cut out, write each child's first name</p>${grid(TAG_PICS.map((k, i) => card(`<span class="pic" style="width:36mm;height:36mm;flex:none">${svg(k)}</span><span style="flex:1;border-bottom:1.6pt solid #1B1647;height:16mm"></span>`, RAINBOW[(i + off) % 6])))}${SFOOT("Name tags")}</section>`;
+  const LABELS = ["bag", "book", "pen", "desk", "cap", "map", "clock", "bin", "mop", "mug", "jug", "lock", "tap", "rug", "pot", "pan"];
+  const labelPage = (ks: string[], off: number) => `<section class="pg"><p style="margin:0;font:600 10pt var(--font-heading);color:#55507A">Classroom labels · stick on boxes, shelves and doors</p>${grid(ks.map((k, i) => card(`<span class="pic" style="width:30mm;height:30mm;flex:none">${svg(k)}</span><b style="font:700 40pt/1 var(--font-student)">${k}</b>`, RAINBOW[(i + off) % 6])))}${SFOOT("Labels")}</section>`;
+  return doc("KayClass name tags and labels", tagPage(0) + tagPage(3) + labelPage(LABELS.slice(0, 8), 1) + labelPage(LABELS.slice(8), 4));
+}
+
+function wordWall(): string {
+  const seen = new Map<string, { image: string; unit: number }>();
+  for (const l of lessons) for (const v of l.vocabulary) if (real(v.image) && !seen.has(v.word)) seen.set(v.word, { image: v.image, unit: Number(l.unitId.split(".u")[1]) });
+  const words = [...seen.entries()];
+  const pages: string[] = [];
+  for (let i = 0; i < words.length; i += 12) {
+    pages.push(`<section class="pg"><p style="margin:0;font:600 10pt var(--font-heading);color:#55507A">Word wall · ${words.length} words from Units 1 to ${units.length} · cut out and add each word as you teach it</p>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr);gap:5mm;flex:1;margin-top:4mm">${words.slice(i, i + 12).map(([w, v]) => {
+        const c = UCOL[(v.unit - 1) % 7];
+        return `<div style="border:2pt solid ${c};border-radius:5mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2mm;position:relative"><span style="position:absolute;top:2mm;left:3mm;font:700 8pt var(--font-heading);color:${c}">Unit ${v.unit}</span><span class="pic" style="width:32mm;height:32mm">${svg(v.image)}</span><b style="font:700 30pt/1 var(--font-student)">${esc(w)}</b></div>`;
+      }).join("")}</div>${SFOOT("Word wall")}</section>`);
+  }
+  return doc("KayClass word wall", pages.join(""));
+}
+
+// ---------------- Phonics & Home Reading Pack ----------------
+const VCOL: Record<string, string> = { a: "#E8453C", e: "#12A67A", i: "#1F74E0", o: "#C77D00", u: "#6B3FEA" };
+const PFOOT = (t: string) => `<div class="foot"><span>KayClass · Phonics &amp; Home Reading Pack · ${t}</span><span>Free to print for your own classroom</span></div>`;
+const patterns = (() => { const g = new Map<string, { grapheme: string; sound: string; description: string; exampleWords: string[] }>(); for (const l of lessons) for (const p of l.phonics) if (!g.has(p.grapheme)) g.set(p.grapheme, p); return [...g.values()]; })();
+const letterSounds = patterns.filter((p) => !p.grapheme.startsWith("-"));
+const families = patterns.filter((p) => p.grapheme.startsWith("-"));
+const starWords = (() => { const s: string[] = []; for (const l of lessons) for (const w of l.reading.sightWords) { const k = w === "I" || w === "i" ? "I" : w.toLowerCase(); if (!s.includes(k)) s.push(k); } return s; })();
+const unitNo = (id: string) => Number(id.split(".u")[1].split(".")[0]);
+
+function soundWall(): string {
+  const how = `<section class="pg"><div class="band" style="--c:#1B1647"><div class="eyebrow">Phonics &amp; Home Reading Pack</div><h1>How to use this pack</h1><p>Everything here comes from the ${totalLessons} KayClass Grade 1 lessons, so the sounds, words and pictures match what you teach.</p></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin-top:8mm">${[
+      ["Letter sound cards", `${letterSounds.length} large cards with the sound, a picture and how to make it with your mouth. Vowels have their own colour.`, "#E8453C"],
+      ["Word family houses", `${families.length} houses, one for each word family in the lessons. Add a house to the wall when you teach that family.`, "#1F74E0"],
+      ["Star word cards and bingo", `${starWords.length} star words (sight words) as flashcards, blank cards for your own, and four bingo boards. Use the cards to call the bingo.`, "#12A67A"],
+      ["Take-home reader", `One page for every lesson, with the reading sentences and pictures. Children read it at home three times and a grown-up signs.`, "#6B3FEA"],
+      ["Reading log", `A log for every lesson and a star word chart for children to colour as they go.`, "#C77D00"],
+      ["Colour key", Object.entries(VCOL).map(([v, c]) => `<b style="color:${c};font:800 18pt var(--font-student)">${v}</b>`).join("&nbsp;&nbsp;") + "<br>Each vowel keeps its colour on every card and house.", "#D6338F"],
+    ].map(([h, t, c]) => `<div class="box" style="border-color:${c};border-width:2pt"><h3 style="color:${c};font-size:14pt">${h}</h3><p style="margin:2mm 0 0">${t}</p></div>`).join("")}</div>
+    <div style="margin-top:auto;display:flex;justify-content:center;align-items:flex-end;gap:12mm"><img src="${STK.books}" alt="" style="height:38mm"><img src="${STK.rainbow}" alt="" style="height:30mm"><img src="${STK.pencils}" alt="" style="height:38mm"></div>${PFOOT("How to use")}</section>`;
+  const card = (p: (typeof patterns)[number]) => {
+    const vowel = "aeiou".includes(p.grapheme), c = vowel ? VCOL[p.grapheme] : "#1B1647", w = p.exampleWords[0];
+    return `<div style="border:2.5pt solid ${c};border-radius:8mm;display:flex;flex-direction:column;align-items:center;padding:5mm 6mm;background:color-mix(in srgb,${c} ${vowel ? 9 : 5}%,#fff);position:relative">
+      <span style="position:absolute;top:4mm;left:5mm;font:700 9pt var(--font-heading);color:#fff;background:${c};border-radius:9pt;padding:1mm 3mm">${vowel ? "vowel" : "consonant"}</span>
+      <span style="font:800 96pt/1 var(--font-student);color:${c};margin-top:2mm">${esc(p.grapheme)}</span>
+      <span style="font:700 17pt var(--font-heading);color:#55507A">${esc(p.sound)}</span>
+      <span class="pic" style="width:40mm;height:40mm;margin-top:3mm">${svg(w)}</span>
+      <b style="font:700 24pt var(--font-student)">${[...w].map((ch, i) => i === w.indexOf(p.grapheme) ? `<span style="color:${c}">${ch}</span>` : ch).join("")}</b>
+      <p style="margin:auto 0 0;font:10pt/1.35 var(--font-body);color:#3A3566;text-align:center">${esc(p.description)}</p></div>`;
+  };
+  const cardPages: string[] = [];
+  for (let i = 0; i < letterSounds.length; i += 4) cardPages.push(`<section class="pg"><p style="margin:0;font:600 10pt var(--font-heading);color:#55507A">Letter sound cards · ${i + 1} to ${Math.min(i + 4, letterSounds.length)} of ${letterSounds.length}</p><div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6mm;flex:1;margin-top:4mm">${letterSounds.slice(i, i + 4).map(card).join("")}</div>${PFOOT("Letter sounds")}</section>`);
+  const house = (p: (typeof patterns)[number]) => {
+    const c = VCOL[p.grapheme[1]] ?? "#1B1647";
+    return `<div style="display:flex;flex-direction:column">
+      <div style="height:24mm;background:${c};clip-path:polygon(50% 0,100% 100%,0 100%);display:flex;align-items:flex-end;justify-content:center;padding-bottom:1.5mm"><b style="font:800 26pt/1 var(--font-student);color:#fff">${esc(p.grapheme)}</b></div>
+      <div style="flex:1;border:2.5pt solid ${c};border-top:0;margin:0 5mm;border-radius:0 0 4mm 4mm;background:color-mix(in srgb,${c} 8%,#fff);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;align-items:center;padding:1.5mm 2mm">
+        ${p.exampleWords.slice(0, 4).map((w) => { const at = w.lastIndexOf(p.grapheme.slice(1)); return `<div style="display:flex;align-items:center;gap:2mm;padding-left:1mm"><span class="pic" style="width:19mm;height:19mm;flex:none">${svg(w)}</span><div style="font:700 15pt var(--font-student)">${esc(w.slice(0, at))}<span style="color:${c}">${esc(w.slice(at))}</span></div></div>`; }).join("")}
+      </div></div>`;
+  };
+  const housePages: string[] = [];
+  for (let i = 0; i < families.length; i += 6) housePages.push(`<section class="pg"><p style="margin:0;font:600 10pt var(--font-heading);color:#55507A">Word family houses · ${i + 1} to ${Math.min(i + 6, families.length)} of ${families.length} · the rhyming part is in colour</p><div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:7mm 6mm;flex:1;margin-top:4mm">${families.slice(i, i + 6).map(house).join("")}</div>${PFOOT("Word families")}</section>`);
+  return doc("KayClass sound wall", how + cardPages.join("") + housePages.join(""));
+}
+
+function starWordCards(): string {
+  const cells = [...starWords.map((w) => ({ w })), ...Array.from({ length: (8 - (starWords.length % 8)) % 8 }, () => ({ w: "" }))];
+  const pages: string[] = [];
+  for (let i = 0; i < cells.length; i += 8) pages.push(`<section class="pg"><p style="margin:0;font:600 10pt var(--font-heading);color:#55507A">Star word cards · cut out · ${i + 8 >= cells.length && cells.some((c) => !c.w) ? "blank cards are for your own words" : "read them by sight, no sounding out"}</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr);gap:5mm;flex:1;margin-top:4mm">${cells.slice(i, i + 8).map((c, j) => { const col = RAINBOW[(i + j) % 6]; return `<div style="border:2.5pt ${c.w ? "solid" : "dashed"} ${col};border-radius:7mm;display:grid;place-items:center;position:relative;background:${c.w ? `color-mix(in srgb,${col} 8%,#fff)` : "#fff"}"><span style="position:absolute;top:3mm;right:4mm;font-size:15pt;color:${col}">★</span><b style="font:700 54pt/1 var(--font-student)">${esc(c.w)}</b></div>`; }).join("")}</div>${PFOOT("Star word cards")}</section>`);
+  // four bingo boards from a fixed shuffle, so every print is the same
+  let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const board = (n: number) => { const pool = [...starWords]; for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; } const ws = pool.slice(0, 8); ws.splice(4, 0, "★"); const col = RAINBOW[n % 6];
+    return `<div style="flex:1;display:flex;flex-direction:column;border:2.5pt solid ${col};border-radius:7mm;padding:4mm 6mm"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-size:22pt;color:${col}">Star word bingo</h2><span style="font:600 11pt var(--font-heading);color:#55507A">Board ${n + 1} · Name ____________</span></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:2.5mm;flex:1;margin-top:3mm">${ws.map((w) => w === "★" ? `<div style="border-radius:4mm;background:${col};display:grid;place-items:center"><img src="${fox}" alt="" style="height:30mm"></div>` : `<div style="border:1.8pt solid ${col};border-radius:4mm;display:grid;place-items:center;font:700 34pt var(--font-student)">${esc(w)}</div>`).join("")}</div></div>`; };
+  for (let n = 0; n < 4; n += 2) pages.push(`<section class="pg" style="gap:6mm">${board(n)}${board(n + 1)}${PFOOT("Bingo · call words with the star word cards")}</section>`);
+  return doc("KayClass star words", pages.join(""));
+}
+
+function readers(): string {
+  const sw = new Set(starWords.map((w) => w.toLowerCase()));
+  const mark = (s: string, c: string) => s.split(" ").map((t) => { const bare = t.replace(/[^A-Za-z']/g, ""); return sw.has(bare.toLowerCase()) ? `<span style="border-bottom:1.6mm dotted ${c};padding-bottom:.5mm">${esc(t)}</span>` : esc(t); }).join(" ");
+  const cover = `<section class="pg" style="background:#F3EEFF;align-items:center;text-align:center;justify-content:center">
+    <div style="position:absolute;inset:9mm;border:2.5mm solid #6B3FEA;border-radius:12mm"></div>
+    <div style="font:700 15pt var(--font-heading);color:#6B3FEA">KayClass Grade 1</div>
+    <div style="font:800 54pt/1.02 var(--font-heading);color:#1B1647;margin-top:3mm">My Take-Home<br>Reader</div>
+    ${scene({ bg: "#FF5FA8", pals: [0, 2], objs: ["book", "stack"], ratio: 1.66, style: "width:166mm;height:100mm;border-radius:9mm;margin:9mm 0;border:1.2mm solid #1B1647", tops: [["star", "right:6cqh;top:6cqh"]] })}
+    <div style="font:700 20pt var(--font-heading);color:#1B1647">Name ______________________</div>
+    <div style="font:600 15pt var(--font-heading);color:#55507A;margin-top:5mm">Class ______________________</div>
+    <p style="max-width:140mm;margin:10mm auto 0;font:11pt/1.5 var(--font-body);color:#3A3566">For grown-ups: there is one page for each lesson. Listen to your child read it three times this week, tick a box each time, and sign at the bottom. Point to each word as they read. Words with dots under them are star words, which children learn to read by sight.</p></section>`;
+  const pagesOut = lessons.map((l) => {
+    const u = unitNo(l.unitId), c = UCOL[(u - 1) % 7], ln = Number(l.id.split(".l")[1]);
+    const rows = l.reading.sentences.map((s, i) => `<div style="display:flex;align-items:center;gap:7mm;border-bottom:1pt solid var(--color-ivory-300);padding:2.5mm 0;height:36mm">${l.reading.images[i] && real(l.reading.images[i]) ? `<span class="pic" style="width:28mm;height:28mm;flex:none">${svg(l.reading.images[i])}</span>` : `<span style="width:28mm;flex:none"></span>`}<span style="font:700 25pt/1.3 var(--font-student)">${mark(s, c)}</span></div>`).join("");
+    const words = l.reading.sightWords.length ? `<div style="display:flex;gap:3mm;align-items:center;flex-wrap:wrap;margin-top:4mm"><span style="font:700 10.5pt var(--font-heading);color:#55507A">Star words:</span>${l.reading.sightWords.map((w) => `<span style="border:1.6pt solid ${c};border-radius:8pt;padding:1mm 4mm;font:700 15pt var(--font-student)">${esc(w)}</span>`).join("")}</div>` : "";
+    return `<section class="pg"><div class="band" style="--c:${c};display:flex;align-items:center;gap:6mm"><div style="flex:1"><div class="eyebrow">Unit ${u} · Lesson ${ln} · Read with me</div><h1>${esc(l.reading.title)}</h1></div><span style="flex:none;background:#fff;border-radius:50%;width:22mm;height:22mm;display:grid;place-items:center"><img src="${fox}" alt="" style="height:18mm"></span></div>
+      <div style="display:flex;flex-direction:column;margin-top:4mm">${rows}</div>${words}<div style="flex:1;min-height:20mm;margin-top:4mm;border:1.8pt dashed ${c};border-radius:5mm;padding:3mm 5mm;font:600 11pt var(--font-heading);color:#55507A">Draw something from your page.</div>
+      <div style="display:flex;gap:5mm;align-items:center;margin-top:5mm;border:2pt solid ${c};border-radius:5mm;padding:3.5mm 5mm"><b style="font:700 13pt var(--font-heading)">I read it</b>${["1st", "2nd", "3rd"].map((t) => `<span style="display:flex;align-items:center;gap:2mm;font:600 11pt var(--font-heading);color:#55507A"><span style="width:9mm;height:9mm;border:1.8pt solid ${c};border-radius:2mm"></span>${t}</span>`).join("")}<span style="margin-left:auto;font:600 10.5pt var(--font-heading);color:#55507A">Grown-up ____________</span></div>
+      ${PFOOT(`Take-home reader · ${esc(l.title)}`)}</section>`;
+  });
+  return doc("KayClass take-home reader", cover + pagesOut.join(""));
+}
+
+function readingLog(): string {
+  const row = (l: (typeof lessons)[number], i: number) => { const u = unitNo(l.unitId), c = UCOL[(u - 1) % 7]; return `<tr style="height:16mm"><td style="border-left:3.5mm solid ${c};font:700 10pt var(--font-heading);color:${c};white-space:nowrap">U${u} L${l.id.split(".l")[1]}</td><td style="font:700 14pt var(--font-student)">${esc(l.title)}</td><td style="white-space:nowrap">${[0, 1, 2].map(() => `<span style="display:inline-block;width:8mm;height:8mm;border:1.6pt solid ${c};border-radius:50%;margin-right:2mm;vertical-align:middle"></span>`).join("")}</td><td></td></tr>`; };
+  const half = Math.ceil(lessons.length / 2);
+  const table = (ls: typeof lessons, off: number, part: number) => `<section class="pg"><div class="band" style="--c:#C77D00"><div class="eyebrow">Part ${part} of 2 · colour a circle each time you read</div><h1>My reading log</h1>${sticker("books", "right:8mm;top:50%;transform:translateY(-50%);height:28mm")}</div>
+    <table style="margin-top:5mm"><tr><th style="width:18mm">Lesson</th><th>Lesson title</th><th style="width:38mm">I read it</th><th style="width:34mm">Grown-up</th></tr>${ls.map((l, i) => row(l, i + off)).join("")}</table>${PFOOT("Reading log")}</section>`;
+  const chart = `<section class="pg"><div class="band" style="--c:#12A67A"><div class="eyebrow">Colour a star each time you read the word on your own</div><h1>My star words</h1></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin-top:6mm">${starWords.map((w, i) => `<div style="display:flex;align-items:center;justify-content:space-between;border:2pt solid ${RAINBOW[i % 6]};border-radius:5mm;padding:2.5mm 5mm"><b style="font:700 26pt var(--font-student)">${esc(w)}</b><span style="font-size:22pt;color:${RAINBOW[i % 6]};letter-spacing:2mm">☆☆☆</span></div>`).join("")}</div>
+    <div style="margin-top:auto;display:flex;align-items:center;gap:6mm"><img src="${STK.star}" alt="" style="height:34mm"><div style="font:700 16pt var(--font-heading)">When every star is coloured, show your teacher!</div></div>${PFOOT("Star word chart")}</section>`;
+  return doc("KayClass reading log", table(lessons.slice(0, half), 0, 1) + table(lessons.slice(half), half, 2) + chart);
+}
+
+// ---------------- Assessment Pack ----------------
+const AFOOT = (t: string) => `<div class="foot"><span>KayClass · Assessment Pack · ${t}</span><span>Pilot draft: not reviewed by a teacher yet</span></div>`;
+const seeded = (n: number) => { let x = n * 7919 + 17; return () => ((x = (x * 9301 + 49297) % 233280) / 233280); };
+const shuffle = <T,>(a: T[], r: () => number) => { const b = [...a]; for (let k = b.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [b[k], b[j]] = [b[j], b[k]]; } return b; };
+const oneVowel = (w: string) => (w.match(/[aeiou]/g) ?? []).length === 1 && /^[a-z]+$/.test(w);
+type UnitCheck = { n: number; c: string; title: string; listen: { target: string; opts: string[] }[]; match: { words: string[]; pics: string[] }; gaps: string[]; tick: { s: string; img: string; ok: boolean }[]; order: { s: string; tiles: string[] }[]; total: number };
+const checks: UnitCheck[] = units7.map(({ u, i, ls }) => {
+  const r = seeded(u.sequence), c = UCOL[i % 7];
+  const vocab = [...new Set(ls.flatMap((l) => l.vocabulary.filter((v) => real(v.image) && v.word === v.image).map((v) => v.word)))];
+  const pool = shuffle(vocab, r);
+  const listen = pool.slice(0, 4).map((t) => ({ target: t, opts: shuffle([t, ...shuffle(vocab.filter((v) => v !== t), r).slice(0, 2)], r) }));
+  const mw = shuffle(vocab.filter((v) => !listen.some((l) => l.target === v)), r).slice(0, 4);
+  let mp = shuffle(mw, r); while (mp.some((w, k) => w === mw[k])) mp = shuffle(mw, r);
+  const gaps = shuffle(vocab.filter(oneVowel), r).slice(0, 4);
+  const sents = ls.flatMap((l) => l.reading.sentences.map((s, k) => ({ s, img: l.reading.images[k] }))).filter((x) => x.img && real(x.img));
+  const picked = shuffle(sents, r).slice(0, 4);
+  const tick = picked.map((x, k) => { const ok = k % 2 === 0; if (ok) return { ...x, ok }; const other = shuffle(sents, r).find((y) => y.img !== x.img && !x.s.toLowerCase().includes(y.img)); return other ? { s: x.s, img: other.img, ok: false } : { ...x, ok: true }; });
+  const order = shuffle(sents.filter((x) => !picked.includes(x)), r).slice(0, 2).map(({ s }) => { const ws = s.replace(/\.$/, "").split(" "); let t = shuffle(ws, r); while (t.join(" ") === ws.join(" ")) t = shuffle(ws, r); return { s, tiles: t }; });
+  return { n: u.sequence, c, title: u.title, listen, match: { words: mw, pics: mp }, gaps, tick, order, total: listen.length + mw.length + gaps.length + tick.length + order.length };
+});
+const blank = (w: string) => w.replace(/[aeiou]/, "_");
+const face = (kind: 0 | 1 | 2, c: string) => `<svg viewBox="0 0 40 40" width="13mm" height="13mm"><circle cx="20" cy="20" r="18" fill="#fff" stroke="${c}" stroke-width="2.5"/><circle cx="14" cy="16" r="2.3" fill="${c}"/><circle cx="26" cy="16" r="2.3" fill="${c}"/>${kind === 0 ? `<path d="M12 24 Q20 32 28 24" fill="none" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>` : kind === 1 ? `<path d="M13 27 H27" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>` : `<path d="M12 29 Q20 22 28 29" fill="none" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>`}</svg>`;
+const partH = (k: number, t: string, c: string, pts: number) => `<div style="display:flex;align-items:center;gap:3mm;margin:5mm 0 2.5mm"><span style="flex:none;width:8mm;height:8mm;border-radius:50%;background:${c};color:#fff;display:grid;place-items:center;font:800 12pt var(--font-heading)">${k}</span><h3 style="font-size:15pt">${t}</h3><span style="margin-left:auto;font:600 10pt var(--font-heading);color:#55507A">___ / ${pts}</span></div>`;
+
+function unitChecks(): string {
+  const how = `<section class="pg"><div class="band" style="--c:#1B1647"><div class="eyebrow">Assessment Pack</div><h1>Unit checks: how to use them</h1><p>One two-page check for each of the ${units.length} units, made from the words, sounds and sentences in that unit.</p></div>
+    <div class="box" style="margin-top:7mm;border-color:#6B3FEA;border-width:2pt"><h3 style="color:#6B3FEA">Before you start</h3><p style="margin:2mm 0 0">Print the check for each child. Have the answer key and script open: Part 1 needs you to read four words aloud. Read each word twice and give children time to circle.</p></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:5mm;margin-top:5mm">${[["1. Listen and circle", "You say a word, children circle its picture."], ["2. Read and match", "Children draw a line from each word to its picture."], ["3. Write the missing letter", "Children write the vowel that completes each word."], ["4. Read and tick", "Does the sentence match the picture? Tick yes or no."], ["5. Put the words in order", "Children write the sentence the right way round."], ["Record it", "Copy each score onto the class record sheet for that unit."]].map(([h, t], k) => `<div class="box" style="border-color:${RAINBOW[k]};border-width:2pt"><h3 style="color:${RAINBOW[k]};font-size:13pt">${h}</h3><p style="margin:1.5mm 0 0">${t}</p></div>`).join("")}</div>
+    <div class="box" style="margin-top:5mm;background:#FFF7E3;border-color:#FFB800;border-width:2pt"><h3>Please keep in mind</h3><p style="margin:2mm 0 0">These checks are a quick snapshot to help you plan, not a standardised test, and no teacher has reviewed them yet. Use them alongside what you see in class every day. A low score means "let's practise this again", never a grade for the child.</p></div>
+    ${scene({ bg: "#12B886", pals: [0, 1, 3], objs: ["pen", "book", "clock"], ratio: 2.9, style: "width:100%;height:62mm;border-radius:7mm;margin-top:auto;border:1mm solid #1B1647", tops: [["medal", "left:5cqh;top:8cqh"], ["star", "right:5cqh;top:8cqh"]] })}${AFOOT("How to use")}</section>`;
+  const pages = checks.map((k) => {
+    const head = (pg: number) => `<div class="band" style="--c:${k.c};display:flex;align-items:center;gap:6mm;padding:5mm 8mm"><div style="flex:1"><div class="eyebrow">Unit ${k.n} check · page ${pg} of 2</div><h1 style="font-size:21pt">${esc(k.title)}</h1></div><div style="font:600 11pt var(--font-heading);line-height:2">Name ______________<br>Date _______________</div></div>`;
+    const p1 = k.listen.map((l, q) => `<div style="display:flex;align-items:center;gap:4mm;margin-bottom:2.5mm"><b style="font:800 13pt var(--font-heading);width:6mm">${q + 1}</b>${l.opts.map((o, j) => `<span style="flex:1;border:1.6pt solid var(--color-ivory-300);border-radius:4mm;height:25mm;display:grid;place-items:center;position:relative"><span style="position:absolute;top:1.5mm;left:2.5mm;font:700 9pt var(--font-heading);color:#55507A">${"ABC"[j]}</span><span class="pic" style="width:21mm;height:21mm">${svg(o)}</span></span>`).join("")}</div>`).join("");
+    const p2 = `<div style="display:grid;grid-template-columns:1fr 30mm 1fr;align-items:center;row-gap:2.5mm">${k.match.words.map((w, q) => `<b style="font:700 22pt var(--font-student);text-align:right;padding-right:3mm">${esc(w)} <span style="color:${k.c}">●</span></b><span></span><span style="display:flex;align-items:center;gap:3mm"><span style="color:${k.c}">●</span><span class="pic" style="width:21mm;height:21mm">${svg(k.match.pics[q])}</span></span>`).join("")}</div>`;
+    const p3 = `<p style="margin:0 0 2mm;font:700 13pt var(--font-student);color:${k.c}">a &nbsp; e &nbsp; i &nbsp; o &nbsp; u</p><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4mm">${k.gaps.map((w) => `<div style="border:1.6pt solid var(--color-ivory-300);border-radius:4mm;padding:2mm;text-align:center"><span class="pic" style="width:22mm;height:22mm">${svg(w)}</span><div style="font:700 22pt/1.2 var(--font-student);letter-spacing:2mm">${esc(blank(w)).replace("_", `<span style="display:inline-block;width:8mm;border-bottom:1.8pt solid #1B1647"></span>`)}</div></div>`).join("")}</div>`;
+    const p4 = k.tick.map((t) => `<div style="display:flex;align-items:center;gap:5mm;margin-bottom:2mm;border-bottom:1pt solid var(--color-ivory-300);padding-bottom:2mm"><span class="pic" style="width:20mm;height:20mm;flex:none">${svg(t.img)}</span><span style="flex:1;font:700 18pt var(--font-student)">${esc(t.s)}</span>${["yes", "no"].map((y) => `<span style="display:flex;align-items:center;gap:1.5mm;font:600 11pt var(--font-heading)"><span style="width:8mm;height:8mm;border:1.8pt solid ${k.c};border-radius:2mm"></span>${y}</span>`).join("")}</div>`).join("");
+    const p5 = k.order.map((o) => `<div style="margin-bottom:3mm"><div style="display:flex;gap:2.5mm;flex-wrap:wrap">${o.tiles.map((t) => `<span style="border:1.6pt solid ${k.c};border-radius:3mm;padding:1mm 4mm;font:700 17pt var(--font-student);background:color-mix(in srgb,${k.c} 8%,#fff)">${esc(t)}</span>`).join("")}</div><div class="lines"><i style="height:11mm"></i></div></div>`).join("");
+    return `<section class="pg">${head(1)}${partH(1, "Listen and circle the picture", k.c, k.listen.length)}${p1}${partH(2, "Read and match", k.c, k.match.words.length)}${p2}${AFOOT(`Unit ${k.n} check`)}</section>
+      <section class="pg">${head(2)}${partH(3, "Write the missing letter", k.c, k.gaps.length)}${p3}${partH(4, "Read. Does it match the picture?", k.c, k.tick.length)}${p4}${partH(5, "Put the words in order", k.c, k.order.length)}${p5}
+      <div style="margin-top:auto;display:flex;align-items:center;justify-content:flex-end;gap:4mm;font:700 15pt var(--font-heading)">Total <span style="border:2pt solid ${k.c};border-radius:4mm;padding:2mm 6mm">___ / ${k.total}</span></div>${AFOOT(`Unit ${k.n} check`)}</section>`;
+  });
+  return doc("KayClass unit checks", how + pages.join(""));
+}
+
+function answerKeys(): string {
+  return doc("KayClass unit check answer keys", checks.map((k) => {
+    const ol = (xs: string[]) => `<ol style="margin:1mm 0 0;padding-left:6mm;font-size:12.5pt">${xs.map((x) => `<li>${x}</li>`).join("")}</ol>`;
+    return `<section class="pg"><div class="band" style="--c:${k.c}"><div class="eyebrow">Unit ${k.n} · answer key and script</div><h1>${esc(k.title)}</h1></div>
+      <div class="box" style="margin-top:5mm;background:#FFF7E3;border-color:#FFB800;border-width:2pt"><h3>Part 1 script: read each word twice</h3>${ol(k.listen.map((l) => `Say <b style="font:700 15pt var(--font-student)">${esc(l.target)}</b>. Answer: picture ${"ABC"[l.opts.indexOf(l.target)]} (${["left", "middle", "right"][l.opts.indexOf(l.target)]}).`))}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:5mm;margin-top:5mm">
+        <div class="box"><h3>Part 2 Read and match</h3>${ol(k.match.words.map((w) => `${esc(w)} → picture ${k.match.pics.indexOf(w) + 1} from the top`))}</div>
+        <div class="box"><h3>Part 3 Missing letter</h3>${ol(k.gaps.map((w) => `${esc(blank(w))} → <b>${w.match(/[aeiou]/)![0]}</b> (${esc(w)})`))}</div>
+        <div class="box"><h3>Part 4 Read and tick</h3>${ol(k.tick.map((t) => `${esc(t.s)} → <b>${t.ok ? "yes" : `no (the picture is ${esc(t.img)})`}</b>`))}</div>
+        <div class="box"><h3>Part 5 Word order</h3>${ol(k.order.map((o) => esc(o.s)))}<p style="margin:2mm 0 0;font-size:10pt;color:#55507A">Give the mark for the right order; a missing capital letter or full stop is a teaching point, not a lost mark.</p></div>
+      </div>
+      <div class="box" style="margin-top:5mm"><h3>Total: ${k.total} marks</h3><p style="margin:2mm 0 0">Look at which part a child found hard rather than the total alone, and plan another go at that part.</p></div>${AFOOT(`Unit ${k.n} answer key`)}</section>`;
+  }).join(""));
+}
+
+function recordSheets(): string {
+  return doc("KayClass class record sheets", checks.map((k) => `<section class="pg"><div class="band" style="--c:${k.c}"><div class="eyebrow">Unit ${k.n} · class record sheet</div><h1>${esc(k.title)}</h1></div>
+    <table style="margin-top:5mm;font-size:10pt"><tr><th style="width:44mm">Name</th>${["Listen", "Match", "Letters", "Tick", "Order"].map((h, q) => `<th style="text-align:center">${q + 1}. ${h}<br><span style="font-weight:400">/ ${[k.listen.length, k.match.words.length, k.gaps.length, k.tick.length, k.order.length][q]}</span></th>`).join("")}<th style="text-align:center">Total<br><span style="font-weight:400">/ ${k.total}</span></th><th>Practise again</th></tr>
+    ${Array.from({ length: 22 }, () => `<tr style="height:9.6mm"><td></td>${"<td></td>".repeat(6)}<td></td></tr>`).join("")}</table>${AFOOT(`Unit ${k.n} record sheet`)}</section>`).join(""));
+}
+
+function speakingAndSelf(): string {
+  const out: string[] = [];
+  for (const { u, i, ls } of units7) {
+    const c = UCOL[i % 7];
+    const vocab = [...new Set(ls.flatMap((l) => l.vocabulary.filter((v) => real(v.image) && v.word === v.image).map((v) => v.word)))].slice(0, 8);
+    const crit = [...new Set(ls.flatMap((l) => l.teacher.assessmentCriteria))].slice(0, 7);
+    const frames = ls.slice(0, 2).map((l) => ({ s: l.reading.sentences[0], img: l.reading.images[0] }));
+    out.push(`<section class="pg"><div class="band" style="--c:${c};display:flex;align-items:center"><div style="flex:1"><div class="eyebrow">Unit ${u.sequence} · one-to-one speaking check</div><h1>${esc(u.title)}</h1></div><div style="font:600 11pt var(--font-heading);line-height:2">Child ______________<br>Date _______________</div></div>
+      <h3 style="margin:5mm 0 2mm">Point and say: ask "What is this?"</h3>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:3mm">${vocab.map((w) => `<div style="border:1.6pt solid var(--color-ivory-300);border-radius:4mm;padding:2mm;display:flex;align-items:center;justify-content:space-between"><span class="pic" style="width:22mm;height:22mm">${svg(w)}</span><span style="width:7mm;height:7mm;border:1.6pt solid ${c};border-radius:1.5mm"></span></div>`).join("")}</div>
+      <h3 style="margin:5mm 0 2mm">Say a sentence: point to the picture and ask the child to tell you about it</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4mm">${frames.map((f) => `<div class="box" style="display:flex;align-items:center;gap:4mm">${f.img && real(f.img) ? `<span class="pic" style="width:22mm;height:22mm;flex:none">${svg(f.img)}</span>` : ""}<span style="font-size:10.5pt;color:#55507A">For example: <b style="font:700 14pt var(--font-student);color:#1B1647">${esc(f.s)}</b></span></div>`).join("")}</div>
+      <h3 style="margin:5mm 0 2mm">What to look for (from the lesson notes)</h3>
+      <table style="font-size:10.5pt"><tr><th>The child…</th><th style="width:17mm;text-align:center">Yes</th><th style="width:17mm;text-align:center">Nearly</th><th style="width:17mm;text-align:center">Not yet</th></tr>${crit.map((t) => `<tr><td>${esc(t)}</td><td></td><td></td><td></td></tr>`).join("")}</table>
+      <div style="margin-top:4mm"><b style="font:700 11pt var(--font-heading)">Notes</b><div class="lines"><i></i><i></i></div></div>${AFOOT(`Unit ${u.sequence} speaking check`)}</section>`);
+    const cans = [...new Set(ls.flatMap((l) => l.objectives.map((o) => o.studentText)))].slice(0, 10);
+    out.push(`<section class="pg"><div class="band" style="--c:${c};display:flex;align-items:center;gap:5mm"><div style="flex:1"><div class="eyebrow">Unit ${u.sequence} · how am I doing?</div><h1>${esc(u.title)}</h1></div><img src="${STK.star}" alt="" style="flex:none;height:24mm"></div>
+      <p style="margin:4mm 0 2mm;font:600 11pt var(--font-heading);color:#55507A">Name ________________ · Colour one face for each line.</p>
+      <div style="display:flex;justify-content:flex-end;gap:2mm;font:700 9pt var(--font-heading);color:#55507A;padding-right:2mm">${["I can!", "Nearly", "Not yet"].map((t) => `<span style="width:15mm;text-align:center">${t}</span>`).join("")}</div>
+      ${cans.map((t) => `<div style="display:flex;align-items:center;gap:3mm;border-bottom:1pt solid var(--color-ivory-300);padding:1.6mm 0;flex:1;max-height:22mm"><span style="flex:1;font:700 14pt/1.25 var(--font-student)">${esc(t)}</span>${[0, 1, 2].map((f) => `<span style="width:15mm;display:grid;place-items:center">${face(f as 0 | 1 | 2, [c, "#C77D00", "#55507A"][f])}</span>`).join("")}</div>`).join("")}
+      ${AFOOT(`Unit ${u.sequence} self-assessment`)}</section>`);
+  }
+  return doc("KayClass speaking checks and self-assessment", out.join(""));
+}
+
+// ---- Rewards & Celebrations Pack ----
+const RFOOT = (t: string) => `<div class="foot"><span>KayClass · Rewards &amp; Celebrations Pack · ${t}</span><span>Free to print for your own classroom</span></div>`;
+const RPIC = (k: string) => (k.startsWith("pal") ? PALS[Number(k.slice(3))] : k in STK ? STK[k] : OBJ(k));
+const pastel = (c: string, p = 12) => `color-mix(in srgb,${c} ${p}%,#fff)`;
+
+function bragTags(): string {
+  const TAGS: [string, string][] = [
+    ["Super reader!", "books"], ["Star speller!", "star"], ["Kind friend!", "pal0"], ["Great listener!", "pal2"],
+    ["Hard worker!", "trophy"], ["Tidy desk!", "desk"], ["Brave try!", "medal"], ["Sunny smile!", "rainbow"],
+    ["Sound detective!", "map"], ["Neat writing!", "pen"], ["Good sharer!", "pal1"], ["Team player!", "pal3"],
+    ["Big thinker!", "cog"], ["On time!", "clock"], ["Great helper!", "mop"], ["Super speaker!", "clap"],
+    ["Word wizard!", "hat"], ["Fast finisher!", "jet"], ["Calm and ready!", "nap"], ["Never gives up!", "hill"],
+    ["Bright idea!", "sun"], ["Story star!", "book"], ["Good manners!", "king"], ["Happy learner!", "swing"],
+  ];
+  const tag = ([t, k]: [string, string], i: number) => {
+    const c = RAINBOW[i % 6];
+    return `<div style="position:relative;border:2.4pt solid #1B1647;border-radius:8mm;background:${pastel(c, 16)};box-shadow:1.6mm 1.6mm 0 ${c};display:flex;align-items:center;gap:4mm;padding:4mm 6mm 4mm 12mm;overflow:hidden">
+      <span style="position:absolute;left:3.5mm;top:50%;transform:translateY(-50%);width:5mm;height:5mm;border-radius:50%;border:1.6pt solid #1B1647;background:#fff"></span>
+      <span style="flex:none;width:30mm;height:30mm;border-radius:50%;background:#fff;border:1.6pt solid #1B1647;display:grid;place-items:center"><img src="${RPIC(k)}" alt="" style="width:80%;height:80%;object-fit:contain"></span>
+      <span style="display:flex;flex-direction:column;gap:2mm;min-width:0"><b style="font:800 19pt/1.05 var(--font-heading);color:#1B1647">${esc(t)}</b><span style="font:600 9pt var(--font-heading);color:#55507A;border-bottom:1pt dashed #9A94BF;padding-bottom:1mm">Name</span></span></div>`;
+  };
+  const pg = (off: number) => `<section class="pg"><p style="margin:0;font:600 10pt var(--font-heading);color:#55507A">Brag tags · print on card, cut out, punch the hole and thread onto a lanyard or key ring</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr);gap:7mm;flex:1;margin:5mm 0">${TAGS.slice(off, off + 8).map((x, i) => tag(x, i + off)).join("")}</div>${RFOOT("Brag tags")}</section>`;
+  return doc("KayClass brag tags", pg(0) + pg(8) + pg(16));
+}
+
+function coupons(): string {
+  const R: [string, string][] = [
+    ["Line leader for a day", "pal0"], ["Sit with a friend", "pal1"], ["Choose a class game", "top"], ["Teacher's helper", "pal2"],
+    ["Show and tell turn", "sack"], ["Pick the class story", "books"], ["Use the special pen", "pen"], ["Five minutes extra play", "swing"],
+    ["Sit at the teacher's desk", "desk"], ["Choose a song", "clap"], ["Wear the crown today", "king"], ["Lead the warm-up", "run"],
+    ["Draw on the board", "pen-blue"], ["Pick a sticker", "star"], ["Read to a friend", "book"], ["Bring a toy to class", "pal3"],
+  ];
+  const card = ([t, k]: [string, string], i: number) => {
+    const c = RAINBOW[i % 6];
+    return `<div style="border:1.2mm dashed ${c};border-radius:5mm;padding:2mm;display:flex"><div style="flex:1;border-radius:3.5mm;background:${pastel(c, 13)};display:flex;align-items:center;gap:4mm;padding:3mm 5mm">
+      <img src="${RPIC(k)}" alt="" style="flex:none;width:28mm;height:28mm;object-fit:contain">
+      <span style="display:flex;flex-direction:column;gap:1.5mm;min-width:0"><span style="font:800 8.5pt var(--font-heading);color:${c};letter-spacing:.02em">Reward coupon</span><b style="font:800 16pt/1.1 var(--font-heading);color:#1B1647">${esc(t)}</b>
+      <span style="font:600 8.5pt var(--font-heading);color:#55507A;margin-top:1mm">For ______________ &nbsp; Signed ________</span></span></div></div>`;
+  };
+  const pg = (off: number) => `<section class="pg"><p style="margin:0;font:600 10pt var(--font-heading);color:#55507A">Reward coupons · cut along the dashed lines; a child hands one in when they want to use it</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr);gap:5mm;flex:1;margin:5mm 0">${R.slice(off, off + 8).map((x, i) => card(x, i + off)).join("")}</div>${RFOOT("Reward coupons")}</section>`;
+  const blank = `<section class="pg"><p style="margin:0;font:600 10pt var(--font-heading);color:#55507A">Blank coupons · write rewards that suit your class</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr);gap:5mm;flex:1;margin:5mm 0">${RAINBOW.concat(RAINBOW.slice(0, 2)).map((c, i) => `<div style="border:1.2mm dashed ${c};border-radius:5mm;padding:2mm;display:flex"><div style="flex:1;border-radius:3.5mm;background:${pastel(c, 13)};display:flex;align-items:center;gap:4mm;padding:3mm 5mm"><img src="${STK[["star", "medal", "trophy", "rainbow"][i % 4]]}" alt="" style="flex:none;height:24mm;width:24mm;object-fit:contain"><span style="flex:1;display:flex;flex-direction:column;gap:5mm"><span style="font:800 8.5pt var(--font-heading);color:${c}">Reward coupon</span><i style="border-bottom:1pt solid #9A94BF"></i><i style="border-bottom:1pt solid #9A94BF"></i><span style="font:600 8.5pt var(--font-heading);color:#55507A">For ______________ &nbsp; Signed ________</span></span></div></div>`).join("")}</div>${RFOOT("Blank coupons")}</section>`;
+  return doc("KayClass reward coupons", pg(0) + pg(8) + blank);
+}
+
+function bookmarks(): string {
+  const B: [string, string, number][] = [
+    ["I love reading!", "pal0", 0], ["Keep reading!", "pal1", 1], ["Books are fun!", "pal2", 2], ["Read every day!", "pal3", 3], ["Reading star!", "star", 4],
+    ["One more page!", "book", 5], ["I can read!", "pal0", 2], ["Story time!", "pal2", 3], ["Bookworm!", "bug", 1], ["Read with me!", "pal3", 4],
+  ];
+  const mark = ([t, k, ci]: [string, string, number]) => {
+    const c = RAINBOW[ci];
+    return `<div style="border:2pt solid #1B1647;border-radius:6mm;background:${pastel(c, 16)};display:flex;flex-direction:column;align-items:center;padding:6mm 3mm 5mm;gap:4mm;overflow:hidden;position:relative">
+      <span style="width:5mm;height:5mm;border-radius:50%;border:1.6pt solid #1B1647;background:#fff"></span>
+      <span style="width:33mm;height:33mm;border-radius:50%;background:#fff;border:1.6pt solid #1B1647;display:grid;place-items:center"><img src="${RPIC(k)}" alt="" style="width:84%;height:84%;object-fit:contain"></span>
+      <b style="font:800 18pt/1.1 var(--font-heading);color:#1B1647;text-align:center">${esc(t)}</b>
+      <span style="font:800 11pt var(--font-heading);color:${c};margin-top:3mm">Books I read</span>
+      <span style="display:grid;grid-template-columns:repeat(2,13mm);gap:4mm 5mm;margin-top:2mm">${Array.from({ length: 10 }, (_, n) => `<span style="width:13mm;height:13mm;border-radius:50%;border:1.6pt solid ${c};background:#fff;display:grid;place-items:center;font:700 10pt var(--font-heading);color:${c}">${n + 1}</span>`).join("")}</span>
+      <span style="margin-top:auto;font:600 8pt var(--font-heading);color:#55507A;border-top:1pt dashed #9A94BF;padding-top:1.5mm;width:85%;text-align:center">Name</span></div>`;
+  };
+  const pg = (off: number) => `<section class="pg"><p style="margin:0;font:600 10pt var(--font-heading);color:#55507A">Bookmarks · print on card and cut out; children colour a circle for every book they finish</p>
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4mm;flex:1;margin:5mm 0">${B.slice(off, off + 5).map(mark).join("")}</div>${RFOOT("Bookmarks")}</section>`;
+  return doc("KayClass bookmarks", pg(0) + pg(5));
+}
+
+function rewardCharts(): string {
+  const starSvg = (c: string, n: number) => `<svg viewBox="0 0 40 40" width="100%" height="100%"><path d="M20 3 L25 15 L38 15.5 L28 24 L31.5 37 L20 29.5 L8.5 37 L12 24 L2 15.5 L15 15 Z" fill="#fff" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/><text x="20" y="25" text-anchor="middle" font-size="10" font-weight="800" fill="${c}" font-family="sans-serif">${n}</text></svg>`;
+  const path = `<section class="pg"><div class="band" style="--c:#6B3FEA;padding-right:48mm"><div class="eyebrow">Colour a star each time you earn one</div><h1>My star chart</h1>${sticker("trophy", "right:9mm;top:50%;transform:translateY(-50%);height:34mm")}</div>
+    <p style="font:700 14pt var(--font-heading);margin:6mm 0 0">Name ______________________ &nbsp; My goal __________________</p>
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6mm;margin:8mm 4mm 0;flex:1;align-content:start">${Array.from({ length: 20 }, (_, n) => `<span style="aspect-ratio:1">${starSvg(RAINBOW[Math.floor(n / 5) % 6], n + 1)}</span>`).join("")}</div>
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin:0 4mm 6mm">${[0, 1, 2, 3].map((p) => `<img src="${PALS[p]}" alt="" style="height:38mm">`).join("")}</div>
+    <p style="text-align:center;font:700 16pt var(--font-heading);color:#6B3FEA;margin:0 0 4mm">When I fill my chart, I get: ____________________</p>${RFOOT("Star chart")}</section>`;
+  const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const week = `<section class="pg"><div class="band" style="--c:#12A67A;padding-right:48mm"><div class="eyebrow">One sticker for every time I do it</div><h1>My sticker week</h1>${sticker("star", "right:10mm;top:50%;transform:translateY(-50%);height:30mm")}</div>
+    <p style="font:700 14pt var(--font-heading);margin:6mm 0 4mm">Name ______________________ &nbsp; Week of ____________</p>
+    <table style="flex:1"><tr><th style="width:56mm;font-size:12pt">I am working on…</th>${DAYS.map((d, i) => `<th style="text-align:center;font-size:12pt;background:${pastel(RAINBOW[i], 22)}">${d}</th>`).join("")}</tr>${["Listening", "Kind words", "Tidy up", "Trying my best", "", ""].map((g, i) => `<tr style="height:30mm"><td style="font:700 14pt var(--font-heading);border-left:4mm solid ${RAINBOW[i % 6]};vertical-align:middle">${g}</td>${DAYS.map(() => "<td></td>").join("")}</tr>`).join("")}</table>
+    <div style="display:flex;justify-content:center;gap:10mm;margin:6mm 0 4mm">${["pal1", "pal3"].map((k) => `<img src="${RPIC(k)}" alt="" style="height:30mm">`).join("")}</div>${RFOOT("Sticker week")}</section>`;
+  const jar = `<section class="pg" style="align-items:center"><div class="band" style="--c:#D6338F;align-self:stretch;padding-right:48mm"><div class="eyebrow">The whole class works together</div><h1>Our reward jar</h1>${sticker("rainbow", "right:9mm;top:50%;transform:translateY(-50%);height:28mm")}</div>
+    <svg viewBox="0 0 200 230" style="width:150mm;margin-top:8mm"><rect x="58" y="6" width="84" height="20" rx="6" fill="${pastel("#C77D00", 40)}" stroke="#1B1647" stroke-width="2.4"/><path d="M62 26 H138 V40 Q182 52 182 100 V196 Q182 222 156 222 H44 Q18 222 18 196 V100 Q18 52 62 40 Z" fill="#F4FBFF" stroke="#1B1647" stroke-width="2.6" stroke-linejoin="round"/>
+      ${Array.from({ length: 49 }, (_, n) => { const r = Math.floor(n / 7), col = n % 7; const x = 38 + col * 21 + (r % 2 ? 10 : 0), y = 206 - r * 21; return x > 172 ? "" : `<circle cx="${x}" cy="${y}" r="8.6" fill="#fff" stroke="${RAINBOW[r % 6]}" stroke-width="1.8"/>`; }).join("")}</svg>
+    <p style="font:700 16pt var(--font-heading);margin:6mm 0 2mm">Colour a marble each time the class earns one.</p>
+    <p style="font:700 16pt var(--font-heading);color:#D6338F;margin:0">When our jar is full, we will: ____________________</p><div style="align-self:stretch;margin-top:auto;display:flex;flex-direction:column">${RFOOT("Reward jar")}</div></section>`;
+  return doc("KayClass reward charts", path + week + jar);
+}
+
+const browser = await playwright.chromium.launch();
+const page = await browser.newPage();
+async function pdf(html: string, name: string, landscape = false): Promise<Buffer> {
+  await page.setContent(html, { waitUntil: "load" });
+  await page.evaluate(() => (document as Document & { fonts: { ready: Promise<unknown> } }).fonts.ready);
+  const buf = Buffer.from(await page.pdf({ format: "A4", landscape, printBackground: true, preferCSSPageSize: true }));
+  const n = (await PDFDocument.load(buf)).getPageCount();
+  writeFileSync(`${OUT}/${name}`, buf);
+  console.log(`✓ ${name}: ${n} pages, ${Math.round(buf.length / 1024)} KB`);
+  return buf;
+}
+const NAMES = { planner: "KayClass-Grade1-Teacher-Planner.pdf", tracker: "KayClass-Grade1-Class-Tracker.pdf", letters: "KayClass-Grade1-Letters-Home.pdf", certs: "KayClass-Certificates.pdf" };
+const files = [
+  [NAMES.planner, await pdf(planner(), NAMES.planner)], [NAMES.tracker, await pdf(tracker(), NAMES.tracker)],
+  [NAMES.letters, await pdf(letters(), NAMES.letters)], [NAMES.certs, await pdf(certificates(), NAMES.certs, true)],
+] as const;
+// cover preview
+const zip = new JSZip(); for (const [n, b] of files) zip.file(n, b);
+writeFileSync(`${OUT}/KayClass-Teacher-Planner-Pack.zip`, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+console.log("✓ premium pack built");
+// ---- Classroom Setup Pack files ----
+const S = { posters: "KayClass-Posters-Welcome-and-Rules.pdf", charts: "KayClass-Charts-Jobs-Birthdays-Timetable.pdf", tags: "KayClass-Name-Tags-and-Labels.pdf", wall: "KayClass-Word-Wall.pdf" };
+const sfiles = [
+  [S.posters, await pdf(posters(), S.posters)], [S.charts, await pdf(charts(), S.charts)],
+  [S.tags, await pdf(tagsAndLabels(), S.tags)], [S.wall, await pdf(wordWall(), S.wall)],
+] as const;
+const szip = new JSZip(); for (const [n, b] of sfiles) szip.file(n, b);
+writeFileSync(`${OUT}/KayClass-Classroom-Setup-Pack.zip`, await szip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+console.log("✓ classroom setup pack built");
+// ---- Phonics & Home Reading Pack files ----
+const P = { wall: "KayClass-Sound-Wall.pdf", stars: "KayClass-Star-Words-Cards-and-Bingo.pdf", readers: "KayClass-Take-Home-Reader.pdf", log: "KayClass-Reading-Log.pdf" };
+const pfiles = [
+  [P.wall, await pdf(soundWall(), P.wall)], [P.stars, await pdf(starWordCards(), P.stars)],
+  [P.readers, await pdf(readers(), P.readers)], [P.log, await pdf(readingLog(), P.log)],
+] as const;
+const pzip = new JSZip(); for (const [n, b] of pfiles) pzip.file(n, b);
+writeFileSync(`${OUT}/KayClass-Phonics-and-Home-Reading-Pack.zip`, await pzip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+console.log("✓ phonics and home reading pack built");
+// ---- Assessment Pack files ----
+const A = { checks: "KayClass-Unit-Checks.pdf", keys: "KayClass-Unit-Checks-Answer-Keys.pdf", record: "KayClass-Class-Record-Sheets.pdf", speak: "KayClass-Speaking-and-Self-Assessment.pdf" };
+const afiles = [
+  [A.checks, await pdf(unitChecks(), A.checks)], [A.keys, await pdf(answerKeys(), A.keys)],
+  [A.record, await pdf(recordSheets(), A.record)], [A.speak, await pdf(speakingAndSelf(), A.speak)],
+] as const;
+const azip = new JSZip(); for (const [n, b] of afiles) azip.file(n, b);
+writeFileSync(`${OUT}/KayClass-Assessment-Pack.zip`, await azip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+console.log("✓ assessment pack built");
+// ---- Rewards & Celebrations Pack files ----
+const RW = { tags: "KayClass-Brag-Tags.pdf", coupons: "KayClass-Reward-Coupons.pdf", marks: "KayClass-Bookmarks.pdf", charts: "KayClass-Reward-Charts.pdf" };
+const rfiles = [
+  [RW.tags, await pdf(bragTags(), RW.tags)], [RW.coupons, await pdf(coupons(), RW.coupons)],
+  [RW.marks, await pdf(bookmarks(), RW.marks)], [RW.charts, await pdf(rewardCharts(), RW.charts)],
+] as const;
+const rzip = new JSZip(); for (const [n, b] of rfiles) rzip.file(n, b);
+writeFileSync(`${OUT}/KayClass-Rewards-and-Celebrations-Pack.zip`, await rzip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+console.log("✓ rewards and celebrations pack built");
+// ---- Designed pack covers (bundles page) ----
+const COVERS = [
+  ["cover.jpg", { bg: "#FFB800", pals: [0, 3], objs: ["book", "clock"], tops: [["star", "right:6cqh;top:7cqh"]] }, "#6B3FEA", "The Teacher Planner Pack", "Plan the whole Grade 1 year", ["Planner", "Class tracker", "Letters home", "Certificates"]],
+  ["setup-cover.jpg", { bg: "#1F74E0", pals: [1, 0], objs: ["bag", "desk"], tops: [["rainbow", "left:6cqh;top:8cqh;height:16cqh"]] }, "#1F74E0", "The Classroom Setup Pack", "Get the room ready in an afternoon", ["Posters", "Charts", "Name tags", "Word wall"]],
+  ["reading-cover.jpg", { bg: "#FF5FA8", pals: [2, 0], objs: ["stack", "book"], tops: [["star", "left:7cqh;top:9cqh"], ["star", "right:9cqh;top:20cqh;height:12cqh"]] }, "#D6338F", "The Phonics & Home Reading Pack", "Sounds, star words and a reader for home", ["Sound wall", "Star words", "Take-home reader", "Reading log"]],
+  ["assessment-cover.jpg", { bg: "#12B886", pals: [3, 0], objs: ["pen", "clock"], tops: [["medal", "right:7cqh;top:8cqh;height:22cqh"]] }, "#0E8F7E", "The Assessment Pack", "See who is ready and who needs another go", ["Unit checks", "Answer keys", "Record sheets", "Speaking checks"]],
+  ["rewards-cover.jpg", { bg: "#FFB800", pals: [2, 1], objs: ["king", "clap"], tops: [["trophy", "right:30cqh;top:7cqh;height:19cqh"], ["star", "right:8cqh;top:9cqh"]] }, "#C77D00", "The Rewards & Celebrations Pack", "Notice the good stuff, every day", ["Brag tags", "Reward coupons", "Bookmarks", "Reward charts"]],
+  ["gameworksheets3-cover.jpg", { bg: "#7B5FE0", pals: [1, 3], objs: ["bag", "sun"], tops: [["trophy", "right:8cqh;top:8cqh;height:20cqh"], ["star", "left:7cqh;top:9cqh"]] }, "#7B5FE0", "The Unit 3 Game Worksheets", "Missing letters, matching, a word search and a board game", ["-ot", "-et", "-un", "-ag"]],
+  ["gameworksheets2-cover.jpg", { bg: "#1F74E0", pals: [0, 2], objs: ["bug", "frog"], tops: [["star", "right:8cqh;top:9cqh"], ["rainbow", "left:6cqh;top:8cqh;height:16cqh"]] }, "#1F74E0", "The Unit 2 Game Worksheets", "Matching, word search, board game, maze and more", ["-ug", "-og", "-ig", "-in", "-en"]],
+  ["gameworksheets4-cover.jpg", { bg: "#12B886", pals: [3, 0], objs: ["sock", "clock"], tops: [["medal", "right:8cqh;top:8cqh;height:21cqh"], ["star", "left:7cqh;top:9cqh"]] }, "#0E8F7E", "The Unit 4 Game Worksheets", "A maze, a sentence scramble and missing letters", ["-ock", "-op", "-ed", "-ap"]],
+  ["gameworksheets5-cover.jpg", { bg: "#E8453C", pals: [2, 1], objs: ["king", "sack"], tops: [["trophy", "right:8cqh;top:8cqh;height:20cqh"], ["star", "left:7cqh;top:9cqh"]] }, "#C9372F", "The Unit 5 Game Worksheets", "A word search, a board game and a maze", ["-ill", "-ack", "-ing"]],
+  ["fun-cover.jpg", { bg: "#F59E0B", pals: [3, 1], objs: ["bat", "swing"], tops: [["rainbow", "left:6cqh;top:8cqh;height:16cqh"], ["star", "right:8cqh;top:9cqh"]] }, "#C77D00", "The Fun & Games Pack", "Bingo, dominoes, dice, spinners and mystery pictures", ["Bingo", "Dominoes", "Spinner", "Dice game"]],
+] as const;
+await page.setViewportSize({ width: 794, height: 1123 });
+for (const [file, hero, c, title, sub, chips] of COVERS) {
+  await page.setContent(`<!DOCTYPE html><html><head><style>${fontFaceCss()}${cssVariables()}*{box-sizing:border-box}html,body{margin:0}body{width:794px;height:1123px;background:#FAF7F1;font-family:var(--font-body);color:#1B1647;position:relative;overflow:hidden}</style></head><body>
+    ${scene({ bg: hero.bg, pals: [...hero.pals], objs: [...hero.objs], ratio: 794 / 560, style: "width:794px;height:560px;border-radius:0 0 60px 60px;border-bottom:8px solid #1B1647", tops: [...hero.tops] as [string, string][] })}
+    <div style="position:absolute;top:28px;left:32px;background:#fff;border-radius:999px;padding:10px 20px;font:800 20px var(--font-heading);color:#1B1647;box-shadow:0 6px 18px rgba(0,0,0,.18)">Kay<span style="color:#5A31D6">Class</span></div>
+    <div style="padding:46px 56px 0"><span style="display:inline-block;background:${c};color:#fff;border-radius:999px;padding:8px 18px;font:700 18px var(--font-heading)">Premium pack · Grade 1</span>
+      <h1 style="font:800 66px/1.02 var(--font-heading);letter-spacing:-.02em;margin:22px 0 14px">${title}</h1>
+      <p style="font:500 26px/1.35 var(--font-body);color:#55507A;margin:0 0 30px">${sub}</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">${chips.map((t, k) => `<span style="border:3px solid ${RAINBOW[k + 1]};border-radius:14px;padding:8px 16px;font:700 20px var(--font-heading)">${t}</span>`).join("")}</div></div>
+    <div style="position:absolute;right:48px;bottom:44px;display:flex;align-items:flex-end;gap:18px">${["rainbow", "star", "trophy"].map((n, k) => `<img src="${STK[n]}" style="height:${[84, 110, 112][k]}px;transform:rotate(${[-6, 4, 6][k]}deg)">`).join("")}</div>
+    <div style="position:absolute;left:56px;bottom:56px;font:600 20px var(--font-heading);color:#55507A">Free · A4 · ready to print</div>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:14px;background:linear-gradient(90deg,#E8453C,#FFB800,#12A67A,#1F74E0,#6B3FEA,#D6338F)"></div></body></html>`, { waitUntil: "load" });
+  await page.evaluate(() => (document as Document & { fonts: { ready: Promise<unknown> } }).fonts.ready);
+  await page.screenshot({ path: `${OUT}/${file}`, type: "jpeg", quality: 86 });
+}
+console.log("✓ pack covers");
+await browser.close();
+

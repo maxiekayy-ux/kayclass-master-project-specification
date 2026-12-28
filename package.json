@@ -1,0 +1,45 @@
+{
+  "name": "kayclass",
+  "private": true,
+  "version": "0.1.0",
+  "description": "KayClass: one curriculum, every classroom format.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "validate": "tsx scripts/validate-content.ts",
+    "build:resources": "tsx scripts/build-resources.ts",
+    "build:web": "npm run -w @kayclass/web build",
+    "build": "npm run validate && npm run build:resources && npm run build:premium && npm run build:web",
+    "dev": "npm run -w @kayclass/web dev",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "npm run -w @kayclass/web lint",
+    "test": "vitest run",
+    "test:e2e": "vitest run -c vitest.e2e.config.ts",
+    "check": "npm run typecheck && npm run lint && npm test && npm run test:e2e",
+    "art:check": "tsx scripts/art-check.ts",
+    "build:premium": "tsx scripts/build-premium.ts"
+  },
+  "devDependencies": {
+    "@fontsource/andika": "^5.3.1",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "^0.28.2",
+    "jszip": "^3.10.2",
+    "pdf-lib": "^1.17.1",
+    "pptxgenjs": "^4.0.1",
+    "tsx": "^4.23.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0",
+    "zod": "^4.0.0"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2"
+  }
+}

@@ -1,0 +1,366 @@
+/**
+ * In-house "game worksheets": one fun, different activity per lesson, built from the canonical lesson data and the KayClass
+ * picture library, rendered to A4 PDF with Playwright. No external tools. Output goes to apps/web/public/premium.
+ * Formats: match, word search, board game, maze, sentence scramble, missing letters. Run after build:resources.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import JSZip from "jszip";
+import { PDFDocument } from "pdf-lib";
+import { lessons } from "@kayclass/content";
+import { cssVariables } from "@kayclass/design-tokens";
+import { fontFaceCss } from "@kayclass/render/fonts";
+import { playwright } from "./lib/pw";
+import { PAL_WEBP } from "../packages/art/src/pals-data";
+
+const OUT = "apps/web/public/premium";
+mkdirSync(OUT, { recursive: true });
+const NAVY = "#1F2A5A";
+const THEMES = [
+  { bg: "#FFF7DA", main: "#F59E0B", soft: "#FFE9A8", ink: "#6B4A00" },
+  { bg: "#EAF8F3", main: "#1FA08A", soft: "#C8EDE3", ink: "#0B5A4C" },
+  { bg: "#F4EFFF", main: "#7B5FE0", soft: "#DDD2FA", ink: "#3F2A9A" },
+  { bg: "#FFEFEA", main: "#F26B5B", soft: "#FFD5CD", ink: "#8A2A1E" },
+  { bg: "#EAF3FF", main: "#1F74E0", soft: "#C6DEFB", ink: "#0F3F85" },
+  { bg: "#FFEFF7", main: "#D6338F", soft: "#FAC9E2", ink: "#7C1555" },
+];
+const ACC = ["#F26B5B", "#1FA08A", "#7B5FE0", "#F59E0B"];
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const imgCache = new Map<string, string>();
+const img = (w: string) => { if (!imgCache.has(w)) imgCache.set(w, `data:image/png;base64,${readFileSync(`packages/art/assets/${w}.png`).toString("base64")}`); return imgCache.get(w)!; };
+const pal = (i: number) => `data:image/webp;base64,${PAL_WEBP[`pal${i % 4}`]}`;
+const STK = (n: string) => `data:image/webp;base64,${readFileSync(`apps/web/public/templates/sticker-${n}.webp`).toString("base64")}`;
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const shuffle = <T,>(a: T[]): T[] => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+const same = (a: string[], b: string[]) => a.every((x, i) => x === b[i]);
+const shuffled = <T extends string>(a: T[]): T[] => { let b = shuffle(a); for (let k = 0; k < 20 && same(a, b); k++) b = shuffle(a); return b; };
+
+interface L { unit: number; n: number; fam: string; words: string[]; title: string; sentences: string[]; theme: (typeof THEMES)[number]; ti: number; mascot: number }
+const suffix = (ws: string[]) => { let s = ws[0]; for (const w of ws) while (!w.endsWith(s)) s = s.slice(1); return s; };
+const LS: L[] = [];
+for (const l of lessons as any[]) {
+  const m = /^g1\.u(\d)\./.exec(l.id); const unit = m ? +m[1] : 0;
+  if (unit < 2 || unit > 5) continue;
+  const words: string[] = l.vocabulary.slice(0, 4).map((v: any) => v.word);
+  const fam = suffix(words);
+  const sc = (t: string) => { const x = t.endsWith(".") ? t : `${t}.`; return x[0] + x.slice(1).toLowerCase(); };
+  const sentences = [...new Map([sc(l.title), ...l.vocabulary.map((v: any) => String(v.example))].filter((t) => /^[A-Z].*\.$/.test(t)).map((t) => [t.toLowerCase(), t])).values()];
+  const pm = /^The (\w+) is (on|in) the (\w+)\.$/i.exec(sentences[0] ?? "");
+  if (pm) for (const w of words) if (w !== pm[1].toLowerCase() && w !== pm[3].toLowerCase()) sentences.push(`The ${w} is ${pm[2]} the ${pm[3].toLowerCase()}.`);
+  const uniq = [...new Map(sentences.map((t) => [t.toLowerCase(), t])).values()];
+  sentences.length = 0; sentences.push(...uniq);
+  LS.push({ unit, n: l.sequence, fam, words, title: l.title, sentences, theme: THEMES[(l.sequence + 1) % 6], ti: (l.sequence - 6) % 6, mascot: l.sequence % 4 });
+}
+const slug = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const onset = (w: string, fam: string) => w.slice(0, w.length - fam.length);
+
+const shell = (l: L, body: string) => `<section class="pg" style="background:${l.theme.bg}">
+  <div class="frame" style="border-color:${l.theme.main}"></div>
+  <div class="head" style="background:${l.theme.main}">
+    <div class="pill">Unit ${l.unit} · Word family -${l.fam}</div>
+    <h1>${esc(l.title)}</h1>
+    <div class="mas"><img src="${pal(l.mascot)}"></div>
+  </div>
+  <div class="nd"><b>Name</b><i></i><b style="margin-left:26px">Date</b><i style="width:170px"></i></div>
+  ${body}
+  <div class="foot"><span>I can read -${l.fam} words! Colour a star:</span>${[0, 1, 2].map(() => `<svg viewBox="0 0 100 100" width="44" height="44"><path d="M50 4 L62 38 L96 38 L68 60 L79 94 L50 73 L21 94 L32 60 L4 38 L38 38 Z" fill="#fff" stroke="${NAVY}" stroke-width="5" stroke-linejoin="round"/></svg>`).join("")}</div>
+  <div class="copy">KayClass · Grade 1 English · Free to print for your own classroom</div>
+</section>`;
+const sec = (n: number, t: string, hint: string, top: number, c: string) => `<div class="sec" style="top:${top}px"><span style="background:${c}">${n}</span><h2>${esc(t)}</h2><em>${esc(hint)}</em></div>`;
+const ab = (x: number, y: number, w: number, h: number, extra = "", inner = "") => `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;${extra}">${inner}</div>`;
+
+// ---------- formats ----------
+function match(l: L) {
+  const ws = l.words, order = shuffled(ws), T = l.theme;
+  let h = sec(1, "Draw a line from each picture to its word.", "Say each word out loud.", 232, ACC[0]);
+  ws.forEach((w, i) => {
+    const y = 290 + i * 100;
+    h += ab(60, y, 84, 84, `border-radius:50%;background:#fff;border:4px solid ${NAVY}`, `<img class="fit" src="${img(w)}">`);
+    h += ab(152, y + 36, 14, 14, `border-radius:50%;background:${NAVY}`);
+    h += ab(628, y + 36, 14, 14, `border-radius:50%;background:${NAVY}`);
+    h += ab(472, y + 12, 150, 60, `border-radius:30px;background:#fff;border:4px solid ${ACC[i]};font:700 32px var(--font-heading);color:${NAVY};text-align:center;line-height:52px`, esc(order[i]));
+  });
+  h += sec(2, "Add the missing letters.", "Use the letter bank.", 696, ACC[1]);
+  ws.forEach((w, i) => {
+    const x = 40 + i * 182, o = onset(w, l.fam);
+    h += ab(x, 744, 166, 196, `background:#fff;border:4px solid ${ACC[i]};border-radius:22px`);
+    h += ab(x + 38, 752, 90, 90, `border-radius:50%;background:${T.soft}`, `<img class="fit" src="${img(w)}">`);
+    h += ab(x + 6, 866, 154, 56, `display:flex;gap:6px;justify-content:center;align-items:center;font:700 34px var(--font-heading);color:${NAVY}`, `${[...o].map(() => `<span style="width:34px;height:42px;border-bottom:4px solid ${NAVY};display:inline-block"></span>`).join("")}<span>${l.fam}</span>`);
+  });
+  return h + ab(160, 950, 474, 36, `text-align:center;font:700 22px/30px var(--font-heading);color:${T.ink};background:${T.soft};border-radius:18px`, `Letter bank:  ${shuffled(ws.map((w) => onset(w, l.fam))).join("   ")}`);
+}
+function search(l: L) {
+  const T = l.theme, ws = l.words.map((w) => w.toUpperCase()), R = 7, C = 8, g: string[][] = Array.from({ length: R }, () => Array(C).fill(""));
+  const put = (w: string, r: number, c: number, dr: number, dc: number) => [...w].forEach((ch, i) => { g[r + dr * i][c + dc * i] = ch; });
+  put(ws[0], 0, 0, 0, 1); put(ws[1], 2, C - ws[1].length, 0, 1); put(ws[2], 4, 1, 0, 1); put(ws[3], 1, 0, 1, 0);
+  const pool = "ABCDEFGHIJKLMNOPRSTUVWY";
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (!g[r][c]) g[r][c] = pool[Math.floor(rnd() * pool.length)];
+  const cs = 56; let h = sec(1, `Find the 4 hidden -${l.fam} words.`, "Look across and down!", 232, ACC[0]);
+  h += ab(40, 288, cs * C, cs * R, `background:#fff;border:5px solid ${NAVY};border-radius:16px;box-sizing:content-box`);
+  g.forEach((row, r) => row.forEach((ch, c) => { h += ab(40 + c * cs, 288 + r * cs, cs, cs, `font:700 32px var(--font-heading);color:${NAVY};text-align:center;line-height:${cs}px;border:1px solid ${T.soft};box-sizing:border-box`, ch); }));
+  h += sec(2, "Write the words you found.", "Then colour the picture.", 722, ACC[1]);
+  l.words.forEach((w, i) => {
+    const x = 40 + i * 182;
+    h += ab(x, 772, 166, 200, `background:#fff;border:4px solid ${ACC[i]};border-radius:22px`);
+    h += ab(x + 30, 780, 106, 106, `border-radius:50%;background:${T.soft}`, `<img class="fit" src="${img(w)}">`);
+    h += ab(x + 16, 930, 134, 0, `border-top:4px solid ${ACC[i]}`);
+  });
+  return h;
+}
+function board(l: L) {
+  const T = l.theme, CX = [100, 300, 500, 700], RY = [335, 485, 635], seq = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1];
+  let h = sec(1, "Roll a die. Read the word to move on!", "Use a counter. Take turns.", 232, ACC[0]);
+  const line = (x1: number, y1: number, x2: number, y2: number) => ab(Math.min(x1, x2) - 7, Math.min(y1, y2) - 7, Math.abs(x2 - x1) + 14, Math.abs(y2 - y1) + 14, `background:${T.soft};border-radius:7px`);
+  for (const y of RY) h += line(100, y, 700, y);
+  h += line(700, 335, 700, 485) + line(100, 485, 100, 635);
+  const pos: Record<number, [number, number]> = {};
+  for (let i = 0; i < 4; i++) { pos[1 + i] = [CX[i], RY[0]]; pos[5 + i] = [CX[3 - i], RY[1]]; pos[9 + i] = [CX[i], RY[2]]; }
+  for (let n = 2; n <= 11; n++) {
+    const [x, y] = pos[n], c = ACC[(n - 2) % 4], w = l.words[seq[n - 2]];
+    h += ab(x - 50, y - 50, 100, 100, `border-radius:50%;background:${c};border:5px solid #fff;box-shadow:0 0 0 3px ${NAVY};font:700 30px var(--font-heading);color:#fff;text-align:center;line-height:90px`, esc(w));
+    h += ab(x - 56, y - 56, 32, 32, `border-radius:50%;background:#fff;border:3px solid ${c};font:700 14px var(--font-student);color:${NAVY};text-align:center;line-height:26px`, String(n));
+  }
+  h += ab(50, 285, 100, 100, `border-radius:50%;background:#fff;border:5px solid ${NAVY}`, `<img class="fit" src="${pal(l.mascot)}">`) + ab(55, 392, 90, 28, `border-radius:14px;background:${NAVY};color:#fff;font:700 15px var(--font-heading);text-align:center;line-height:28px`, "START");
+  h += ab(650, 585, 100, 100, `border-radius:50%;background:#FFC83D;border:5px solid ${NAVY}`, `<img class="fit" src="${STK("trophy")}" style="padding:12px">`) + ab(655, 552, 90, 28, `border-radius:14px;background:${NAVY};color:#fff;font:700 15px var(--font-heading);text-align:center;line-height:28px`, "FINISH");
+  h += sec(2, "Write the word for each picture.", "Use words from the race.", 722, ACC[1]);
+  l.words.forEach((w, i) => {
+    const x = 40 + i * 182;
+    h += ab(x, 776, 166, 190, `background:#fff;border:4px solid ${ACC[i]};border-radius:22px`) + ab(x + 28, 788, 109, 109, `border-radius:50%;background:${T.bg}`, `<img class="fit" src="${img(w)}">`) + ab(x + 18, 936, 130, 0, `border-top:4px solid ${ACC[i]}`);
+  });
+  return h;
+}
+const DIST = ["cat", "hat", "dog", "pig", "sun", "bed", "map", "pen", "bag", "fox", "cup", "egg", "bus", "web", "zip", "van", "jam", "kid", "wet", "yes", "box", "lip", "gum", "fix"];
+function maze(l: L) {
+  const T = l.theme, cols = 4, rows = 5, cw = 168, ch = 112, x0 = 61, y0 = 282;
+  const path: [number, number][] = [[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [1, 2], [1, 3], [2, 3], [3, 3], [3, 4]];
+  const isPath = (c: number, r: number) => path.findIndex(([a, b]) => a === c && b === r);
+  const d = shuffle(DIST.filter((w) => !w.endsWith(l.fam))); let di = 0;
+  let h = sec(1, `Help me get home! Follow the -${l.fam} words.`, "Colour the path.", 232, ACC[0]);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const k = isPath(c, r), x = x0 + c * cw, y = y0 + r * ch;
+    let inner = "", bg = "#fff";
+    if (k === 0) { bg = T.soft; inner = `<img class="fit" src="${pal(l.mascot)}" style="width:70px;height:70px;margin:6px auto;display:block"><b style="font:700 13px var(--font-heading);color:${NAVY}">START</b>`; }
+    else if (k === path.length - 1) { bg = "#FFE9A8"; inner = `<img class="fit" src="${STK("trophy")}" style="width:70px;height:70px;margin:6px auto;display:block"><b style="font:700 13px var(--font-heading);color:${NAVY}">HOME</b>`; }
+    else inner = esc(k > 0 ? l.words[(k - 1) % 4] : d[di++ % d.length]);
+    h += ab(x, y, cw - 14, ch - 14, `background:${bg};border:4px solid ${NAVY};border-radius:20px;text-align:center;font:700 32px var(--font-heading);color:${NAVY};display:flex;flex-direction:column;justify-content:center;align-items:center`, inner);
+  }
+  h += sec(2, "Write two of the words you walked past.", "Say them as you write.", 858, ACC[1]);
+  h += ab(60, 940, 300, 0, `border-top:4px solid ${ACC[1]}`) + ab(430, 940, 300, 0, `border-top:4px solid ${ACC[2]}`);
+  return h;
+}
+function scramble(l: L) {
+  const T = l.theme, ss = l.sentences.slice(0, 3);
+  let h = sec(1, "Put the words in order. Then write the sentence.", "Read it to a friend.", 232, ACC[0]);
+  ss.forEach((s, i) => {
+    const y = 290 + i * 190, ws = s.replace(/\.$/, "").split(" "), first = ws[0], low = ws.map((w) => w.toLowerCase());
+    void first;
+    const low0 = s.toLowerCase(), pic = [...l.words].sort((a, b) => (low0.indexOf(a) < 0 ? 99 : low0.indexOf(a)) - (low0.indexOf(b) < 0 ? 99 : low0.indexOf(b)))[0];
+    h += ab(40, y, 714, 172, `background:#fff;border:4px solid ${ACC[i]};border-radius:24px`);
+    h += ab(54, y + 14, 80, 80, `border-radius:50%;background:${T.soft}`, `<img class="fit" src="${img(pic)}">`);
+    h += `<div style="position:absolute;left:150px;top:${y + 20}px;width:590px;display:flex;flex-wrap:wrap;gap:10px">${shuffled(low).map((w) => `<span style="border:3px dashed ${ACC[i]};border-radius:14px;padding:6px 14px;font:700 28px var(--font-heading);color:${NAVY};background:${T.bg}">${esc(w)}</span>`).join("")}</div>`;
+    h += ab(60, y + 122, 660, 0, `border-top:4px solid ${ACC[i]}`);
+  });
+  h += sec(2, "Draw the sentence you like best.", "Add colour!", 866, ACC[1]);
+  h += ab(40, 914, 714, 92, `border:4px dashed ${T.main};border-radius:18px`);
+  return h;
+}
+function missing(l: L) {
+  const T = l.theme; let h = sec(1, "Say the picture. Write the missing letters.", "Use the family -" + l.fam + ".", 232, ACC[0]);
+  l.words.forEach((w, i) => {
+    const y = 288 + i * 112, o = onset(w, l.fam);
+    h += ab(40, y, 714, 98, `background:#fff;border:4px solid ${ACC[i]};border-radius:49px`);
+    h += ab(54, y + 8, 82, 82, `border-radius:50%;background:${T.soft}`, `<img class="fit" src="${img(w)}">`);
+    h += ab(160, y + 12, 560, 74, `display:flex;gap:10px;align-items:center;font:700 54px var(--font-heading);color:${NAVY}`, `${[...o].map(() => `<span style="width:56px;height:62px;border-bottom:5px solid ${ACC[i]};display:inline-block"></span>`).join("")}<span>${l.fam}</span>`);
+  });
+  h += sec(2, "Colour the word that matches the picture.", "Circle it!", 736, ACC[1]);
+  l.words.forEach((w, i) => {
+    const x = 40 + i * 182, opts = shuffled([w, l.words[(i + 1) % 4], l.words[(i + 2) % 4]]);
+    h += ab(x, 786, 166, 180, `background:#fff;border:4px solid ${ACC[i]};border-radius:22px`) + ab(x + 48, 790, 70, 70, `border-radius:50%;background:${T.soft}`, `<img class="fit" src="${img(w)}">`);
+    h += `<div style="position:absolute;left:${x}px;top:866px;width:166px;display:flex;flex-direction:column;align-items:center;gap:3px;font:700 22px var(--font-heading);color:${NAVY}">${opts.map((o) => `<span style="border:3px solid ${T.main};border-radius:16px;padding:0 14px;line-height:22px">${esc(o)}</span>`).join("")}</div>`;
+  });
+  return h;
+}
+const FORMATS = [match, search, board, maze, scramble, missing];
+
+// ---------- Play Pack: unit-level printable games (text and shapes only, no new pictures) ----------
+interface U { unit: number; words: string[]; fams: string[]; sentences: string[]; mascot: number }
+const UNITS: U[] = [2, 3, 4, 5].map((unit) => {
+  const ls = LS.filter((x) => x.unit === unit);
+  const sents = ls.flatMap((x) => x.sentences).filter((s) => s.split(" ").length <= 7);
+  return { unit, words: ls.flatMap((x) => x.words), fams: ls.map((x) => x.fam), sentences: [...new Map(sents.map((s) => [s.toLowerCase(), s])).values()], mascot: unit % 4 };
+});
+const funShell = (u: U, pageNo: number, title: string, body: string, foot: string) => {
+  const T = THEMES[(u.unit + pageNo) % 6];
+  return `<section class="pg" style="background:${T.bg}"><div class="frame" style="border-color:${T.main}"></div>
+  <div class="head" style="background:${T.main}"><div class="pill">Unit ${u.unit} · Play pack · Game ${pageNo}</div><h1>${esc(title)}</h1><div class="mas"><img src="${pal(u.mascot + pageNo)}"></div></div>
+  <div class="nd"><b>Name</b><i></i><b style="margin-left:26px">Date</b><i style="width:170px"></i></div>${body}
+  <div class="foot"><span>${esc(foot)}</span></div>
+  <div class="copy">KayClass · Grade 1 English · Free to print for your own classroom</div></section>`;
+};
+const cut = `border:3px dashed #8A8FB5`;
+const die = (n: number, s = 46) => { const P: Record<number, number[][]> = { 1: [[2, 2]], 2: [[1, 1], [3, 3]], 3: [[1, 1], [2, 2], [3, 3]], 4: [[1, 1], [3, 1], [1, 3], [3, 3]], 5: [[1, 1], [3, 1], [2, 2], [1, 3], [3, 3]], 6: [[1, 1], [3, 1], [1, 2], [3, 2], [1, 3], [3, 3]] };
+  return `<svg viewBox="0 0 100 100" width="${s}" height="${s}"><rect x="6" y="6" width="88" height="88" rx="16" fill="#fff" stroke="${NAVY}" stroke-width="6"/>${P[n].map(([x, y]) => `<circle cx="${x * 25}" cy="${y * 25}" r="8.5" fill="${NAVY}"/>`).join("")}</svg>`; };
+
+function bingo(u: U) {
+  seed = 100 + u.unit;
+  let h = sec(1, "Your teacher reads a word. Cover it!", "Cards are on the next page.", 232, ACC[0]);
+  const tints = [ACC[0], ACC[1], ACC[2], ACC[3]];
+  for (let b = 0; b < 4; b++) {
+    const ws = shuffle(u.words).slice(0, 8); ws.splice(4, 0, "★");
+    const x0 = 40 + (b % 2) * 364, y0 = 292 + Math.floor(b / 2) * 350;
+    h += ab(x0, y0 - 6, 350, 36, `font:700 24px var(--font-heading);color:${tints[b]}`, `Board ${"ABCD"[b]}`);
+    ws.forEach((w, i) => {
+      const x = x0 + (i % 3) * 116, y = y0 + 32 + Math.floor(i / 3) * 96;
+      h += ab(x, y, 114, 94, `background:${w === "★" ? "#FFE9A8" : "#fff"};border:4px solid ${tints[b]};border-radius:18px;display:flex;align-items:center;justify-content:center;font:700 ${w === "★" ? 40 : 32}px var(--font-heading);color:${NAVY}`, w === "★" ? "FREE" : esc(w));
+    });
+  }
+  return h;
+}
+function callCards(u: U) {
+  let h = sec(1, "Cut out the call cards.", "Pick one at a time.", 232, ACC[1]);
+  const cols = 4, w = 170, hh = 118;
+  u.words.forEach((word, i) => { h += ab(40 + (i % cols) * (w + 8), 290 + Math.floor(i / cols) * (hh + 8), w, hh, `${cut};border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center;font:700 44px var(--font-heading);color:${NAVY}`, esc(word)); });
+  return h;
+}
+function dominoes(u: U) {
+  seed = 200 + u.unit;
+  const ws = shuffle(u.words).slice(0, 12);
+  let h = sec(1, "Cut out. Join matching words in a loop!", "The last meets the first.", 232, ACC[2]);
+  ws.forEach((w, i) => {
+    const nx = ws[(i + 1) % ws.length], x = 40 + (i % 2) * 364, y = 292 + Math.floor(i / 2) * 112;
+    h += ab(x, y, 350, 98, `${cut};border-radius:16px;background:#fff`);
+    h += ab(x + 175, y + 12, 0, 74, `border-left:4px solid ${NAVY}`);
+    h += ab(x, y, 175, 98, `display:flex;align-items:center;justify-content:center;font:700 40px var(--font-heading);color:${NAVY}`, esc(w));
+    h += ab(x + 175, y, 175, 98, `display:flex;align-items:center;justify-content:center;font:700 40px var(--font-heading);color:${ACC[i % 4]}`, esc(nx));
+  });
+  return h;
+}
+function diceGrid(u: U) {
+  seed = 300 + u.unit;
+  const cells = Array.from({ length: 36 }, (_, i) => i < u.words.length * Math.floor(36 / u.words.length) ? u.words[i % u.words.length] : u.words[Math.floor(rnd() * u.words.length)]);
+  const sh = shuffle(cells);
+  let h = sec(1, "Roll two dice. Read it. Colour it!", "Four in a row wins.", 232, ACC[3]);
+  const x0 = 100, y0 = 322, cs = 100;
+  for (let i = 0; i < 6; i++) {
+    h += ab(x0 + 8 + i * cs, 280, cs - 16, 40, `display:flex;justify-content:center`, die(i + 1, 40));
+    h += ab(40, y0 + 8 + i * cs, 50, cs - 16, `display:flex;align-items:center;justify-content:center`, die(i + 1, 44));
+  }
+  sh.forEach((w, i) => { h += ab(x0 + (i % 6) * cs, y0 + Math.floor(i / 6) * cs, cs, cs, `background:#fff;border:3px solid ${NAVY};box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:700 29px var(--font-heading);color:${NAVY}`, esc(w)); });
+  return h;
+}
+const SHAPES: Record<number, string[]> = {
+  2: ["0110000110", "1111001111", "1111111111", "1111111111", "0111111110", "0011111100", "0001111000", "0000110000"],
+  3: ["0000110000", "0000110000", "1111111111", "0111111110", "0011111100", "0011111100", "0111001110", "0110000110"],
+  4: ["0000110000", "0001111000", "0011111100", "0111111110", "1111111111", "0111111110", "0111001110", "0111001110"],
+  5: ["0000110000", "0001111000", "0001111000", "0001111000", "0011111100", "0111111110", "0101111010", "0000110000"],
+};
+function colourByWord(u: U) {
+  seed = 400 + u.unit;
+  const fams = u.fams.slice(0, 3), famWords = fams.map((f) => u.words.filter((w) => w.endsWith(f)));
+  const STOP = ["the", "and", "was", "see", "you", "we", "my", "go", "to", "is"].filter((w) => !fams.some((f) => w.endsWith(f)));
+  const names = ["red", "green", "purple"], cols = [ACC[0], ACC[1], ACC[2]];
+  let h = sec(1, "Colour by word. Find the picture!", "Leave other words white.", 232, ACC[0]), k = 0;
+  SHAPES[u.unit].forEach((row, r) => [...row].forEach((c, ci) => {
+    let w: string;
+    if (c === "1") { const f = shuffle([0, 1, 2])[k++ % 3]; w = famWords[f][Math.floor(rnd() * famWords[f].length)]; } else w = STOP[Math.floor(rnd() * STOP.length)];
+    h += ab(67 + ci * 66, 290 + r * 64, 66, 64, `border:2px solid ${NAVY};background:#fff;display:flex;align-items:center;justify-content:center;font:700 20px var(--font-heading);color:${NAVY}`, esc(w));
+  }));
+  fams.forEach((f, i) => { h += ab(40 + i * 242, 826, 230, 70, `border:4px solid ${NAVY};border-radius:18px;background:#fff;display:flex;align-items:center;gap:12px;padding:0 14px;font:700 24px var(--font-heading);color:${NAVY}`, `<span style="width:36px;height:36px;border-radius:10px;background:${cols[i]};display:inline-block;flex:none"></span>-${f} = ${names[i]}`); });
+  return h;
+}
+function spinner(u: U) {
+  seed = 500 + u.unit;
+  const ws = shuffle(u.words).slice(0, 8), cx = 397, cy = 530, R = 205;
+  const pt = (a: number, r: number) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  let svg = "";
+  ws.forEach((w, i) => {
+    const a0 = (i / 8) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / 8) * 2 * Math.PI - Math.PI / 2, [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R), [tx, ty] = pt((a0 + a1) / 2, 138);
+    svg += `<path d="M${cx} ${cy} L${x0} ${y0} A${R} ${R} 0 0 1 ${x1} ${y1} Z" fill="${["#FFE9A8", "#C8EDE3", "#DDD2FA", "#FFD5CD"][i % 4]}" stroke="${NAVY}" stroke-width="4"/><text x="${tx}" y="${ty + 11}" text-anchor="middle" font-family="var(--font-heading)" font-weight="700" font-size="34" fill="${NAVY}">${esc(w)}</text>`;
+  });
+  svg += `<circle cx="${cx}" cy="${cy}" r="14" fill="${NAVY}"/>`;
+  let h = sec(1, "Make a spinner and flick it!", "Pencil and paperclip.", 232, ACC[0]);
+  h += `<svg style="position:absolute;left:0;top:0" width="794" height="1123" viewBox="0 0 794 1123">${svg}</svg>`;
+  h += ab(40, 756, 714, 30, `font:600 18px var(--font-student);color:#6A5E8F;text-align:center`, "Pencil in the middle, paperclip on top. Flick it!");
+  h += sec(2, "Spin 6 times. Write the words.", "", 800, ACC[1]);
+  for (let i = 0; i < 6; i++) h += ab(60 + (i % 2) * 360, 872 + Math.floor(i / 2) * 50, 300, 0, `border-top:4px solid ${ACC[i % 4]}`);
+  return h;
+}
+function buildIt(u: U) {
+  seed = 600 + u.unit;
+  const ss = u.sentences.slice(0, 4);
+  let h = sec(1, "Cut the tiles. Put them in order!", "Glue each sentence.", 232, ACC[2]);
+  ss.forEach((s, r) => {
+    const toks = s.split(" ").map((t, i) => (i === 0 ? t : t)).map((t) => t.toLowerCase().replace(/[.?!]$/, (p) => p)), y = 290 + r * 170;
+    const order = shuffled(toks.map((t, i) => `${i}|${t}`)), w = Math.min(112, Math.floor(714 / toks.length) - 6);
+    h += ab(40, y - 2, 30, 30, `border-radius:50%;background:${ACC[r]};color:#fff;font:700 18px/30px var(--font-heading);text-align:center`, String(r + 1));
+    order.forEach((o, i) => { h += ab(40 + i * (w + 6), y + 34, w, 56, `${cut};border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;font:700 ${toks.length > 6 ? 24 : 28}px var(--font-heading);color:${NAVY}`, esc(o.split("|")[1])); });
+    h += ab(40, y + 130, 714, 0, `border-top:4px solid ${ACC[r]}`);
+    h += ab(40, y + 100, 200, 24, `font:italic 14px var(--font-student);color:#6A5E8F`, "Glue here");
+  });
+  return h;
+}
+const GAMES: [string, (u: U) => string, string][] = [
+  ["Bingo!", bingo, "Cover a word. Get a full line and shout BINGO!"],
+  ["Bingo call cards", callCards, "Keep these in an envelope."],
+  ["Word dominoes", dominoes, "Make a loop. Read every word."],
+  ["Roll and read", diceGrid, "Roll, read, colour. Take turns!"],
+  ["Mystery picture", colourByWord, "What is the picture? Tell a friend."],
+  ["Spin and read", spinner, "Spin ten more times with a friend."],
+  ["Build the sentence", buildIt, "Read your sentences to the class."],
+];
+
+const CSS = `*{box-sizing:border-box}@page{size:A4;margin:0}html,body{margin:0}body{font-family:var(--font-student);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pg{position:relative;width:794px;height:1123px;overflow:hidden;page-break-after:always}.frame{position:absolute;inset:14px;border:5px solid;border-radius:10px}
+.head{position:absolute;left:34px;top:34px;width:726px;height:130px;border-radius:28px;color:#fff}
+.pill{position:absolute;left:22px;top:20px;background:#FFC83D;color:${NAVY};font:700 13px var(--font-student);padding:5px 14px;border-radius:20px}
+.head h1{position:absolute;left:22px;top:54px;margin:0;font:700 40px/1.1 var(--font-heading);color:#fff;width:540px}
+.mas{position:absolute;right:6px;top:-10px;width:134px;height:134px;border-radius:50%;background:#fff;border:6px solid transparent;overflow:hidden}.mas img{width:100%;height:100%;object-fit:contain}
+.nd{position:absolute;left:44px;top:178px;display:flex;align-items:flex-end;font:700 17px var(--font-student);color:${NAVY}}.nd i{display:inline-block;width:300px;border-bottom:2px solid ${NAVY};margin-left:8px;height:18px}
+.sec{position:absolute;left:40px;width:714px;height:40px}.sec span{position:absolute;left:0;top:0;width:36px;height:36px;border-radius:50%;color:#fff;font:700 19px/36px var(--font-heading);text-align:center}
+.sec h2{position:absolute;left:48px;top:4px;margin:0;font:700 23px/1.1 var(--font-heading);color:${NAVY}}.sec em{position:absolute;right:0;top:10px;font:normal 14px var(--font-student);color:#6A5E8F}
+.fit{width:100%;height:100%;object-fit:contain;display:block}
+.foot{position:absolute;left:44px;top:994px;display:flex;align-items:center;gap:10px;font:700 18px var(--font-student);color:${NAVY}}.foot span{margin-right:12px}
+.copy{position:absolute;left:0;right:0;top:1080px;text-align:center;font:12px var(--font-student);color:#6A5E8F}`;
+const doc = (pages: string[]) => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fontFaceCss()}${cssVariables()}${CSS}</style></head><body>${pages.join("")}</body></html>`;
+
+const browser = await playwright.chromium.launch();
+const page = await browser.newPage();
+await page.setViewportSize({ width: 794, height: 1123 });
+const renderPdf = async (html: string) => { await page.setContent(html, { waitUntil: "load" }); await page.evaluate(() => (document as Document & { fonts: { ready: Promise<unknown> } }).fonts.ready); return Buffer.from(await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true })); };
+const mode = process.argv[2] ?? "";
+const only = /^\d$/.test(mode) ? +mode : 0;
+for (const unit of mode === "fun" ? [] : [2, 3, 4, 5].filter((u) => !only || u === only)) {
+  const zip = new JSZip();
+  for (const l of LS.filter((x) => x.unit === unit)) {
+    seed = 7 + l.n;
+    const fmt = FORMATS[l.ti];
+    const buf = await renderPdf(doc([shell(l, fmt(l))]));
+    const name = `KayClass-Game-U${unit}-L${l.n}-${l.fam}-${slug(l.title)}.pdf`;
+    writeFileSync(`${OUT}/${name}`, buf); zip.file(name, buf);
+    console.log(`✓ ${name} (${fmt.name}, ${(await PDFDocument.load(buf)).getPageCount()} page, ${Math.round(buf.length / 1024)} KB)`);
+  }
+  writeFileSync(`${OUT}/KayClass-Unit-${unit}-Game-Worksheets.zip`, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+}
+// Play packs: one multi-page PDF per unit, all unit-level games (run with no argument or "fun")
+if (!only) {
+  const funZip = new JSZip(), funMan: { unit: number; file: string; games: string[] }[] = [];
+  for (const u of UNITS) {
+    const pages = GAMES.map(([title, fn, foot], i) => funShell(u, i + 1, title, fn(u), foot));
+    const buf = await renderPdf(doc(pages));
+    const file = `KayClass-Play-Pack-Unit-${u.unit}.pdf`;
+    writeFileSync(`${OUT}/${file}`, buf); funZip.file(file, buf); funMan.push({ unit: u.unit, file, games: GAMES.map((g) => g[0]) });
+    console.log(`✓ ${file} (${(await PDFDocument.load(buf)).getPageCount()} pages, ${Math.round(buf.length / 1024)} KB)`);
+  }
+  writeFileSync(`${OUT}/KayClass-Fun-and-Games-Pack.zip`, await funZip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+  mkdirSync("apps/web/src/generated", { recursive: true });
+  writeFileSync("apps/web/src/generated/play-packs.json", JSON.stringify(funMan, null, 1));
+}
+await browser.close();
+// Manifest read by the /bundles page: every game worksheet that exists on disk, grouped by unit.
+const manifest: Record<number, { label: string; file: string }[]> = {};
+for (const l of LS) {
+  const file = `KayClass-Game-U${l.unit}-L${l.n}-${l.fam}-${slug(l.title)}.pdf`;
+  if (existsSync(`${OUT}/${file}`)) (manifest[l.unit] ??= []).push({ label: `-${l.fam} ${l.title}`, file });
+}
+mkdirSync("apps/web/src/generated", { recursive: true });
+writeFileSync("apps/web/src/generated/game-worksheets.json", JSON.stringify(manifest, null, 1));
