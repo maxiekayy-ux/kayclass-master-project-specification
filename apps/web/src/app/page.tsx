@@ -17,7 +17,7 @@ const CATS = [
   { label: "Templates", note: "Certificates, tags, charts", href: "/templates", art: "hat" },
 ] as const;
 
-const UCOL = ["#6B3FEA", "#E8453C", "#1F74E0", "#0E8F7E", "#D6338F", "#C77D00"];
+const UCOL = ["#6B3FEA", "#E8453C", "#1F74E0", "#0E8F7E", "#D6338F", "#C77D00", "#2E8B3E"]; // one colour per unit, shared with worksheets and pack covers
 
 export default function Home() {
   const tips: Tip[] = lessons.flatMap((l) => l.teacher.misconceptions.map((m) => ({ issue: m.issue, response: m.response, lesson: l.title, href: `/learning/${slug(l.unitId)}/${slug(l.id)}` }))).filter((t, i, a) => a.findIndex((x) => x.issue === t.issue) === i);
@@ -53,7 +53,7 @@ export default function Home() {
           </ol>
           <dl className="facts">
             <div><dt>Who it is for</dt><dd>Teachers of Grade 1 English, and anyone teaching early reading to six and seven year olds.</dd></div>
-            <div><dt>What you get</dt><dd>{lessons.length} lessons across seven units, each with matching printables, slides, games and checks, plus ten extra packs.</dd></div>
+            <div><dt>What you get</dt><dd>{lessons.length} lessons across seven units, each with matching printables, slides, games and checks, plus printable game worksheets and extra packs.</dd></div>
             <div><dt>What it costs</dt><dd>Everything is free to print for your own classroom while KayClass is in pilot. No sign-up.</dd></div>
           </dl>
         </div>

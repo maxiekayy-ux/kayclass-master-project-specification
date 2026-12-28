@@ -16,7 +16,7 @@ import { PAL_WEBP } from "../packages/art/src/pals-data";
 const OUT = "apps/web/public/premium";
 mkdirSync(OUT, { recursive: true });
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const UCOL = ["#6B3FEA", "#E8453C", "#1F74E0", "#0E8F7E", "#D6338F", "#C77D00", "#5A31D6"];
+const UCOL = ["#6B3FEA", "#E8453C", "#1F74E0", "#0E8F7E", "#D6338F", "#C77D00", "#2E8B3E"];
 const fox = `data:image/webp;base64,${PAL_WEBP.pal0}`;
 const FLAT = (f: string) => `data:image/${f.endsWith(".png") ? "png" : "webp"};base64,${readFileSync(f).toString("base64")}`;
 const PALS = [0, 1, 2, 3].map((i) => `data:image/webp;base64,${PAL_WEBP[`pal${i}`]}`);
@@ -538,10 +538,13 @@ const COVERS = [
   ["reading-cover.jpg", { bg: "#FF5FA8", pals: [2, 0], objs: ["stack", "book"], tops: [["star", "left:7cqh;top:9cqh"], ["star", "right:9cqh;top:20cqh;height:12cqh"]] }, "#D6338F", "The Phonics & Home Reading Pack", "Sounds, star words and a reader for home", ["Sound wall", "Star words", "Take-home reader", "Reading log"]],
   ["assessment-cover.jpg", { bg: "#12B886", pals: [3, 0], objs: ["pen", "clock"], tops: [["medal", "right:7cqh;top:8cqh;height:22cqh"]] }, "#0E8F7E", "The Assessment Pack", "See who is ready and who needs another go", ["Unit checks", "Answer keys", "Record sheets", "Speaking checks"]],
   ["rewards-cover.jpg", { bg: "#FFB800", pals: [2, 1], objs: ["king", "clap"], tops: [["trophy", "right:30cqh;top:7cqh;height:19cqh"], ["star", "right:8cqh;top:9cqh"]] }, "#C77D00", "The Rewards & Celebrations Pack", "Notice the good stuff, every day", ["Brag tags", "Reward coupons", "Bookmarks", "Reward charts"]],
-  ["gameworksheets3-cover.jpg", { bg: "#7B5FE0", pals: [1, 3], objs: ["bag", "sun"], tops: [["trophy", "right:8cqh;top:8cqh;height:20cqh"], ["star", "left:7cqh;top:9cqh"]] }, "#7B5FE0", "The Unit 3 Game Worksheets", "Missing letters, matching, a word search and a board game", ["-ot", "-et", "-un", "-ag"]],
-  ["gameworksheets2-cover.jpg", { bg: "#1F74E0", pals: [0, 2], objs: ["bug", "frog"], tops: [["star", "right:8cqh;top:9cqh"], ["rainbow", "left:6cqh;top:8cqh;height:16cqh"]] }, "#1F74E0", "The Unit 2 Game Worksheets", "Matching, word search, board game, maze and more", ["-ug", "-og", "-ig", "-in", "-en"]],
+  ["gameworksheets1-cover.jpg", { bg: "#6B3FEA", pals: [0, 1], objs: ["bag", "cat"], tops: [["star", "right:8cqh;top:9cqh"], ["rainbow", "left:6cqh;top:8cqh;height:16cqh"]] }, "#5A31D6", "The Unit 1 Game Worksheets", "Letter sounds, -at, -ap, -an and colour words", ["Matching", "Word search", "Board game", "Maze", "Scramble"]],
+  ["gameworksheets6-cover.jpg", { bg: "#C77D00", pals: [2, 3], objs: ["dog", "book"], tops: [["trophy", "right:8cqh;top:8cqh;height:20cqh"], ["star", "left:7cqh;top:9cqh"]] }, "#9A5F00", "The Unit 6 Game Worksheets", "Pets and school things, as a scramble and missing letters", ["Scramble", "Missing letters"]],
+  ["gameworksheets7-cover.jpg", { bg: "#2E8B3E", pals: [1, 0], objs: ["sun", "hat"], tops: [["medal", "right:8cqh;top:8cqh;height:21cqh"], ["star", "left:7cqh;top:9cqh"]] }, "#1F6B2D", "The Unit 7 Game Worksheets", "Matching, a word search, a board game and a maze", ["Matching", "Word search", "Board game", "Maze"]],
+  ["gameworksheets3-cover.jpg", { bg: "#1F74E0", pals: [1, 3], objs: ["bag", "sun"], tops: [["trophy", "right:8cqh;top:8cqh;height:20cqh"], ["star", "left:7cqh;top:9cqh"]] }, "#1F74E0", "The Unit 3 Game Worksheets", "Missing letters, matching, a word search and a board game", ["-ot", "-et", "-un", "-ag"]],
+  ["gameworksheets2-cover.jpg", { bg: "#E8453C", pals: [0, 2], objs: ["bug", "frog"], tops: [["star", "right:8cqh;top:9cqh"], ["rainbow", "left:6cqh;top:8cqh;height:16cqh"]] }, "#C9372F", "The Unit 2 Game Worksheets", "Matching, word search, board game, maze and more", ["-ug", "-og", "-ig", "-in", "-en"]],
   ["gameworksheets4-cover.jpg", { bg: "#12B886", pals: [3, 0], objs: ["sock", "clock"], tops: [["medal", "right:8cqh;top:8cqh;height:21cqh"], ["star", "left:7cqh;top:9cqh"]] }, "#0E8F7E", "The Unit 4 Game Worksheets", "A maze, a sentence scramble and missing letters", ["-ock", "-op", "-ed", "-ap"]],
-  ["gameworksheets5-cover.jpg", { bg: "#E8453C", pals: [2, 1], objs: ["king", "sack"], tops: [["trophy", "right:8cqh;top:8cqh;height:20cqh"], ["star", "left:7cqh;top:9cqh"]] }, "#C9372F", "The Unit 5 Game Worksheets", "A word search, a board game and a maze", ["-ill", "-ack", "-ing"]],
+  ["gameworksheets5-cover.jpg", { bg: "#D6338F", pals: [2, 1], objs: ["king", "sack"], tops: [["trophy", "right:8cqh;top:8cqh;height:20cqh"], ["star", "left:7cqh;top:9cqh"]] }, "#B02777", "The Unit 5 Game Worksheets", "A word search, a board game and a maze", ["-ill", "-ack", "-ing"]],
   ["fun-cover.jpg", { bg: "#F59E0B", pals: [3, 1], objs: ["bat", "swing"], tops: [["rainbow", "left:6cqh;top:8cqh;height:16cqh"], ["star", "right:8cqh;top:9cqh"]] }, "#C77D00", "The Fun & Games Pack", "Bingo, dominoes, dice, spinners and mystery pictures", ["Bingo", "Dominoes", "Spinner", "Dice game"]],
 ] as const;
 await page.setViewportSize({ width: 794, height: 1123 });

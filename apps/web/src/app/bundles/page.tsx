@@ -32,17 +32,19 @@ const PACKS = [
 ];
 
  
-const GAME_UNITS: Record<string, { title: string; fams: string; blurb: string }> = {
-  "2": { title: "Unit 2", fams: "-ug, -og, -ig, -in, -en", blurb: "Five game-style worksheets for the Unit 2 word families" },
-  "3": { title: "Unit 3", fams: "-ot, -et, -un, -ag", blurb: "Four game-style worksheets for the Unit 3 word families" },
-  "4": { title: "Unit 4", fams: "-ock, -op, -ed, -ap", blurb: "Four game-style worksheets for the Unit 4 word families" },
-  "5": { title: "Unit 5", fams: "-ill, -ack, -ing", blurb: "Three game-style worksheets for the Unit 5 word families" },
+const GAME_UNITS: Record<string, { title: string; covers: string }> = {
+  "1": { title: "Unit 1", covers: "letter sounds, the -at, -ap and -an families and colour words" },
+  "2": { title: "Unit 2", covers: "the -ug, -og, -ig, -in and -en word families" },
+  "3": { title: "Unit 3", covers: "the -ot, -et, -un and -ag word families" },
+  "4": { title: "Unit 4", covers: "the -ock, -op, -ed and -ap word families" },
+  "5": { title: "Unit 5", covers: "the -ill, -ack and -ing word families" },
+  "6": { title: "Unit 6", covers: "pets and school things: cat, dog, bag, pen and more" },
+  "7": { title: "Unit 7", covers: "home and play words: top, pot, sun, hat and more" },
 };
-const FORMAT_NAMES = ["a matching game", "a word search", "a roll-and-read board game", "a maze", "a sentence scramble", "missing letters"];
 const GAME_PACKS = Object.entries(gameManifest).filter(([u]) => GAME_UNITS[u]).map(([u, fl]) => ({
   id: `gameworksheets${u}`, badge: "Premium worksheets", title: `The ${GAME_UNITS[u].title} Game Worksheets`, cover: `${P}gameworksheets${u}-cover.jpg`, zip: `${P}KayClass-Unit-${u}-Game-Worksheets.zip`, mb: 1,
-  blurb: `${GAME_UNITS[u].blurb}. Every page plays a different way, from ${FORMAT_NAMES.slice(0, 3).join(", ")} to ${FORMAT_NAMES.slice(3).join(", ")}. Pictures come from the KayClass library.`,
-  inside: [`Word families ${GAME_UNITS[u].fams}`, "A different activity on every page", "Star to colour and a character on each sheet", "Print-ready A4, one page each"],
+  blurb: `${fl.length} game-style worksheets for ${GAME_UNITS[u].title}, one for each lesson, on ${GAME_UNITS[u].covers}. Each page is a different kind of activity, such as a matching game, word search, board game, maze, sentence scramble or missing letters. Pictures come from the KayClass library.`,
+  inside: [`One worksheet per lesson (${fl.length})`, "A different activity on each page", "Stars to colour and a character on each sheet", "Print-ready A4, one page each"],
   files: fl.map((f) => ({ label: f.label, href: `${P}${f.file}` })),
 }));
 const PLAY_PACK = {
@@ -99,7 +101,7 @@ export default function Bundles() {
       </dl>
       {[
         { h: "Classroom packs", sub: "Set up the room, plan the term, read, check and reward.", ids: ["planner", "setup", "reading", "assessment", "rewards"] },
-        { h: "Game worksheets, one pack per unit", sub: "Printable pages that play like a game: word searches, mazes, board games and more. Unit 1 is not made yet.", ids: GAME_PACKS.map((g) => g.id) },
+        { h: "Game worksheets, one pack per unit", sub: "Printable pages that play like a game: word searches, mazes, board games and more.", ids: GAME_PACKS.map((g) => g.id) },
         { h: "Games to print and play", sub: "Bingo, dominoes, dice and a spinner, built from each unit\u2019s own words.", ids: ["funpack"] },
       ].map((g) => (
         <div key={g.h} className="stack">

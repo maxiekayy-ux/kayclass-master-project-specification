@@ -11,6 +11,7 @@ import { cssVariables } from "@kayclass/design-tokens";
 import { fontFaceCss } from "@kayclass/render/fonts";
 import { playwright } from "./lib/pw";
 import { PAL_WEBP } from "../packages/art/src/pals-data";
+import { svg as artSvg } from "../packages/art/src/index";
 
 const OUT = "apps/web/public/premium";
 mkdirSync(OUT, { recursive: true });
@@ -24,14 +25,15 @@ const THEMES = [
   { bg: "#FFEFF7", main: "#D6338F", soft: "#FAC9E2", ink: "#7C1555" },
 ];
 /** Colour means one thing: the unit. Same unit colours as the site and the pack covers; navy is the ink. */
-const UNIT_COL: Record<number, string> = { 2: "#E8453C", 3: "#1F74E0", 4: "#0E8F7E", 5: "#D6338F" };
+const UNIT_COL: Record<number, string> = { 1: "#6B3FEA", 2: "#E8453C", 3: "#1F74E0", 4: "#0E8F7E", 5: "#D6338F", 6: "#C77D00", 7: "#2E8B3E" };
 const mix = (hex: string, pct: number) => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * (1 - pct))); return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`; };
 const themeFor = (unit: number) => ({ bg: "#FFFFFF", main: UNIT_COL[unit], soft: mix(UNIT_COL[unit], 0.14), ink: NAVY });
 let ACC = ["#E8453C", "#E8453C", "#E8453C", "#E8453C"];
 const useUnit = (unit: number) => { ACC = [UNIT_COL[unit], UNIT_COL[unit], UNIT_COL[unit], UNIT_COL[unit]]; };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const imgCache = new Map<string, string>();
-const img = (w: string) => { if (!imgCache.has(w)) imgCache.set(w, `data:image/png;base64,${readFileSync(`packages/art/assets/${w}.png`).toString("base64")}`); return imgCache.get(w)!; };
+const COLOUR_WORDS = ["red", "blue", "green", "yellow"];
+const img = (w: string) => { if (COLOUR_WORDS.includes(w) && !imgCache.has(w)) imgCache.set(w, `data:image/svg+xml;utf8,${encodeURIComponent(artSvg(`swatch:${w}`))}`); if (!imgCache.has(w)) imgCache.set(w, `data:image/png;base64,${readFileSync(`packages/art/assets/${w}.png`).toString("base64")}`); return imgCache.get(w)!; };
 const pal = (i: number) => `data:image/webp;base64,${PAL_WEBP[`pal${i % 4}`]}`;
 const STK = (n: string) => `data:image/webp;base64,${readFileSync(`apps/web/public/templates/sticker-${n}.webp`).toString("base64")}`;
 let seed = 7;
@@ -40,24 +42,29 @@ const shuffle = <T,>(a: T[]): T[] => { const b = [...a]; for (let i = b.length -
 const same = (a: string[], b: string[]) => a.every((x, i) => x === b[i]);
 const shuffled = <T extends string>(a: T[]): T[] => { let b = shuffle(a); for (let k = 0; k < 20 && same(a, b); k++) b = shuffle(a); return b; };
 
-interface L { unit: number; n: number; fam: string; words: string[]; title: string; sentences: string[]; theme: (typeof THEMES)[number]; ti: number; mascot: number }
+interface L { unit: number; k: number; n: number; fam: string; words: string[]; title: string; sentences: string[]; theme: (typeof THEMES)[number]; ti: number; mascot: number }
 const suffix = (ws: string[]) => { let s = ws[0]; for (const w of ws) while (!w.endsWith(s)) s = s.slice(1); return s; };
 const LS: L[] = [];
 for (const l of lessons as any[]) {
   const m = /^g1\.u(\d)\./.exec(l.id); const unit = m ? +m[1] : 0;
-  if (unit < 2 || unit > 5) continue;
+  if (unit < 1 || unit > 7) continue;
+  const k = +(/\.l(\d+)$/.exec(l.id)?.[1] ?? 1);
   const words: string[] = l.vocabulary.slice(0, 4).map((v: any) => v.word);
-  const fam = suffix(words);
+  const fam0 = suffix(words), fam = fam0.length >= 2 ? fam0 : ""; // a word family only when the four words really share one
   const sc = (t: string) => { const x = t.endsWith(".") ? t : `${t}.`; return x[0] + x.slice(1).toLowerCase(); };
   const sentences = [...new Map([sc(l.title), ...l.vocabulary.map((v: any) => String(v.example))].filter((t) => /^[A-Z].*\.$/.test(t)).map((t) => [t.toLowerCase(), t])).values()];
   const pm = /^The (\w+) is (on|in) the (\w+)\.$/i.exec(sentences[0] ?? "");
   if (pm) for (const w of words) if (w !== pm[1].toLowerCase() && w !== pm[3].toLowerCase()) sentences.push(`The ${w} is ${pm[2]} the ${pm[3].toLowerCase()}.`);
   const uniq = [...new Map(sentences.map((t) => [t.toLowerCase(), t])).values()];
   sentences.length = 0; sentences.push(...uniq);
-  LS.push({ unit, n: l.sequence, fam, words, title: l.title, sentences, theme: themeFor(unit), ti: (l.sequence - 6) % 6, mascot: l.sequence % 4 });
+  LS.push({ unit, k, n: l.sequence, fam, words, title: l.title, sentences, theme: themeFor(unit), ti: ((l.sequence % 6) + 6) % 6, mascot: l.sequence % 4 });
 }
 const slug = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const onset = (w: string, fam: string) => w.slice(0, w.length - fam.length);
+const onset = (w: string, fam: string) => { if (fam) return w.slice(0, w.length - fam.length); const i = w.search(/[aeiou]/); return w.slice(0, Math.max(1, i)); };
+const rime = (w: string, fam: string) => w.slice(onset(w, fam).length);
+/** Tile text: lowercase, except the pronoun I and names, which keep their capital. */
+const lowTok = (t: string) => (/^(I|I'm|Pat)$/.test(t) ? t : t.toLowerCase());
+const wsFile = (l: { unit: number; n: number; fam: string; title: string }) => `KayClass-Game-U${l.unit}-L${l.n}-${l.fam ? l.fam + "-" : ""}${slug(l.title)}.pdf`;
 
 /** Flat 2D scene card (polka panel, ground band, characters and lesson pictures in hard-shadow badges). No gradients. */
 function scene(o: { bg: string; pals: number[]; objs: string[]; w: number; h: number; x: number; y: number }): string {
@@ -78,8 +85,8 @@ const head = (colour: string, eyebrow: string, title: string, sc: string) => `<d
 const stars = (n = 3) => [...Array(n)].map(() => `<svg viewBox="0 0 100 100" width="40" height="40"><path d="M50 4 L62 38 L96 38 L68 60 L79 94 L50 73 L21 94 L32 60 L4 38 L38 38 Z" fill="#fff" stroke="${NAVY}" stroke-width="5" stroke-linejoin="round"/></svg>`).join("");
 const foot = (text: string) => `<div class="foot"><span>${esc(text)}</span>${stars()}<em><b>Kay</b>Class</em></div><div class="copy">Grade 1 English · Free to print for your own classroom</div>`;
 const shell = (l: L, body: string) => `<section class="pg">
-  ${head(l.theme.main, `UNIT ${l.unit}  ·  WORD FAMILY -${l.fam}`, l.title, scene({ bg: l.theme.main, pals: [l.mascot, (l.mascot + 1) % 4], objs: [l.words[0], l.words[1]], x: 448, y: 30, w: 306, h: 150 }))}
-  ${body}${foot(`I can read -${l.fam} words! Colour a star:`)}</section>`;
+  ${head(l.theme.main, l.fam ? `UNIT ${l.unit}  ·  WORD FAMILY -${l.fam}` : `UNIT ${l.unit}  ·  LESSON ${l.k}`, l.title, scene({ bg: l.theme.main, pals: [l.mascot, (l.mascot + 1) % 4], objs: [l.words[0], l.words[1]], x: 448, y: 30, w: 306, h: 150 }))}
+  ${body}${foot(l.fam ? `I can read -${l.fam} words! Colour a star:` : "I can read today's words! Colour a star:")}</section>`;
 const sec = (n: number, t: string, hint: string, top: number, c: string) => `<div class="sec" style="top:${top}px"><span style="background:${c}">${n}</span><h2>${esc(t)}</h2><em>${esc(hint)}</em></div>`;
 const ab = (x: number, y: number, w: number, h: number, extra = "", inner = "") => `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;${extra}">${inner}</div>`;
 
@@ -99,7 +106,7 @@ function match(l: L) {
     const x = 40 + i * 182, o = onset(w, l.fam);
     h += ab(x, 744, 166, 196, `background:#fff;border:4px solid ${ACC[i]};border-radius:22px`);
     h += ab(x + 38, 752, 90, 90, `border-radius:50%;background:${T.soft}`, `<img class="fit" src="${img(w)}">`);
-    h += ab(x + 6, 866, 154, 56, `display:flex;gap:6px;justify-content:center;align-items:center;font:700 34px var(--font-heading);color:${NAVY}`, `${[...o].map(() => `<span style="width:34px;height:42px;border-bottom:4px solid ${NAVY};display:inline-block"></span>`).join("")}<span>${l.fam}</span>`);
+    h += ab(x + 6, 866, 154, 56, `display:flex;gap:6px;justify-content:center;align-items:center;font:700 34px var(--font-heading);color:${NAVY}`, `${[...o].map(() => `<span style="width:34px;height:42px;border-bottom:4px solid ${NAVY};display:inline-block"></span>`).join("")}<span>${rime(w, l.fam)}</span>`);
   });
   return h + ab(160, 950, 474, 36, `text-align:center;font:700 22px/30px var(--font-heading);color:${T.ink};background:${T.soft};border-radius:18px`, `Letter bank:  ${shuffled(ws.map((w) => onset(w, l.fam))).join("   ")}`);
 }
@@ -117,7 +124,7 @@ function search(l: L) {
     // every hidden word appears exactly once, and no real target word appears by accident
     if (ws.every((w) => count(g, w) === 1)) break;
   }
-  const cs = 56, GX = Math.round((794 - cs * C) / 2); let h = sec(1, `Find the 4 hidden -${l.fam} words.`, "Look across and down!", 232, ACC[0]);
+  const cs = 56, GX = Math.round((794 - cs * C) / 2); let h = sec(1, l.fam ? `Find the 4 hidden -${l.fam} words.` : "Find the 4 words for the pictures.", "Look across and down!", 232, ACC[0]);
   h += ab(GX - 5, 288, cs * C, cs * R, `background:#fff;border:5px solid ${NAVY};border-radius:16px;box-sizing:content-box`);
   g.forEach((row, r) => row.forEach((ch, c) => { h += ab(GX + c * cs, 288 + r * cs, cs, cs, `font:700 32px var(--font-heading);color:${NAVY};text-align:center;line-height:${cs}px;border:1px solid ${T.soft};box-sizing:border-box`, ch); }));
   h += sec(2, "Write the words you found.", "Then colour the picture.", 722, ACC[1]);
@@ -156,8 +163,8 @@ function maze(l: L) {
   const T = l.theme, cols = 4, rows = 5, cw = 168, ch = 112, x0 = 61, y0 = 282;
   const path: [number, number][] = [[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [1, 2], [1, 3], [2, 3], [3, 3], [3, 4]];
   const isPath = (c: number, r: number) => path.findIndex(([a, b]) => a === c && b === r);
-  const d = shuffle(DIST.filter((w) => !w.endsWith(l.fam))); let di = 0;
-  let h = sec(1, `Help me get home! Follow the -${l.fam} words.`, "Colour the path.", 232, ACC[0]);
+  const d = shuffle(DIST.filter((w) => !l.words.includes(w) && (!l.fam || !w.endsWith(l.fam)))); let di = 0;
+  let h = sec(1, l.fam ? `Help me get home! Follow the -${l.fam} words.` : `Follow the path: ${l.words.join(", ")}.`, "Colour the path.", 232, ACC[0]);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const k = isPath(c, r), x = x0 + c * cw, y = y0 + r * ch;
     let inner = "", bg = "#fff";
@@ -174,7 +181,7 @@ function scramble(l: L) {
   const T = l.theme, ss = l.sentences.slice(0, 3);
   let h = sec(1, "Put the words in order. Write it down.", "Read it to a friend.", 232, ACC[0]);
   ss.forEach((s, i) => {
-    const y = 290 + i * 190, ws = s.replace(/\.$/, "").split(" "), first = ws[0], low = ws.map((w) => w.toLowerCase());
+    const y = 290 + i * 190, ws = s.replace(/\.$/, "").split(" "), first = ws[0], low = ws.map((w, k) => (k === 0 ? w : lowTok(w))).map((w, k, a) => (k === a.length - 1 && /\.$/.test(s) ? `${w}.` : w));
     void first;
     const low0 = s.toLowerCase(), pic = [...l.words].sort((a, b) => (low0.indexOf(a) < 0 ? 99 : low0.indexOf(a)) - (low0.indexOf(b) < 0 ? 99 : low0.indexOf(b)))[0];
     h += ab(40, y, 714, 172, `background:#fff;border:4px solid ${ACC[i]};border-radius:24px`);
@@ -187,12 +194,12 @@ function scramble(l: L) {
   return h;
 }
 function missing(l: L) {
-  const T = l.theme; let h = sec(1, "Say the picture. Write the missing letters.", "Use the family -" + l.fam + ".", 232, ACC[0]);
+  const T = l.theme; let h = sec(1, "Say the picture. Write the missing letters.", l.fam ? "Use the family -" + l.fam + "." : "Listen for the first sound.", 232, ACC[0]);
   l.words.forEach((w, i) => {
     const y = 288 + i * 112, o = onset(w, l.fam);
     h += ab(40, y, 714, 98, `background:#fff;border:4px solid ${ACC[i]};border-radius:49px`);
     h += ab(54, y + 8, 82, 82, `border-radius:50%;background:${T.soft}`, `<img class="fit" src="${img(w)}">`);
-    h += ab(160, y + 12, 560, 74, `display:flex;gap:10px;align-items:center;font:700 54px var(--font-heading);color:${NAVY}`, `${[...o].map(() => `<span style="width:56px;height:62px;border-bottom:5px solid ${ACC[i]};display:inline-block"></span>`).join("")}<span>${l.fam}</span>`);
+    h += ab(160, y + 12, 560, 74, `display:flex;gap:10px;align-items:center;font:700 54px var(--font-heading);color:${NAVY}`, `${[...o].map(() => `<span style="width:56px;height:62px;border-bottom:5px solid ${ACC[i]};display:inline-block"></span>`).join("")}<span>${rime(w, l.fam)}</span>`);
   });
   h += sec(2, "Colour the word that matches the picture.", "Circle it!", 736, ACC[1]);
   l.words.forEach((w, i) => {
@@ -206,10 +213,10 @@ const FORMATS = [match, search, board, maze, scramble, missing];
 
 // ---------- Play Pack: unit-level printable games (text and shapes only, no new pictures) ----------
 interface U { unit: number; words: string[]; fams: string[]; sentences: string[]; mascot: number }
-const UNITS: U[] = [2, 3, 4, 5].map((unit) => {
+const UNITS: U[] = [1, 2, 3, 4, 5, 6, 7].map((unit) => {
   const ls = LS.filter((x) => x.unit === unit);
   const sents = ls.flatMap((x) => x.sentences).filter((s) => s.split(" ").length <= 7);
-  return { unit, words: ls.flatMap((x) => x.words), fams: ls.map((x) => x.fam), sentences: [...new Map(sents.map((s) => [s.toLowerCase(), s])).values()], mascot: unit % 4 };
+  return { unit, words: [...new Set(ls.flatMap((x) => x.words))], fams: ls.map((x) => x.fam), sentences: [...new Map(sents.map((s) => [s.toLowerCase(), s])).values()], mascot: unit % 4 };
 });
 const funShell = (u: U, pageNo: number, title: string, body: string, footText: string) => {
   const c = UNIT_COL[u.unit];
@@ -230,7 +237,7 @@ function bingo(u: U) {
     h += ab(x0, y0 - 6, 350, 36, `font:700 24px var(--font-heading);color:${tints[b]}`, `Board ${"ABCD"[b]}`);
     ws.forEach((w, i) => {
       const x = x0 + (i % 3) * 116, y = y0 + 32 + Math.floor(i / 3) * 96;
-      h += ab(x, y, 114, 94, `background:${w === "★" ? "#FFE9A8" : "#fff"};border:4px solid ${tints[b]};border-radius:18px;display:flex;align-items:center;justify-content:center;font:700 ${w === "★" ? 40 : 32}px var(--font-heading);color:${NAVY}`, w === "★" ? "FREE" : esc(w));
+      h += ab(x, y, 114, 94, `background:${w === "★" ? "#FFE9A8" : "#fff"};border:4px solid ${tints[b]};border-radius:18px;display:flex;align-items:center;justify-content:center;font:700 ${w === "★" ? 40 : w.length > 5 ? 26 : 32}px var(--font-heading);color:${NAVY}`, w === "★" ? "FREE" : esc(w));
     });
   }
   return h;
@@ -272,19 +279,28 @@ const SHAPES: Record<number, string[]> = {
   3: ["0000110000", "0000110000", "1111111111", "0111111110", "0011111100", "0011111100", "0111001110", "0110000110"],
   4: ["0000110000", "0001111000", "0011111100", "0111111110", "1111111111", "0111111110", "0111001110", "0111001110"],
   5: ["0000110000", "0001111000", "0001111000", "0001111000", "0011111100", "0111111110", "0101111010", "0000110000"],
+  1: ["0000110000", "0000110000", "1111111111", "0111111110", "0011111100", "0111111110", "0110000110", "1100000011"],
+  6: ["0000110000", "0011111001", "0111111111", "1111111111", "0111111111", "0011111001", "0000110000", "0000000000"],
+  7: ["0000110000", "0001111000", "0001111000", "0011111100", "0011111100", "0111111110", "0101111010", "0001001000"],
 };
 function colourByWord(u: U) {
   seed = 400 + u.unit;
-  const fams = u.fams.slice(0, 3), famWords = fams.map((f) => u.words.filter((w) => w.endsWith(f)));
-  const STOP = ["the", "and", "was", "see", "you", "we", "my", "go", "to", "is"].filter((w) => !fams.some((f) => w.endsWith(f)));
+  // Groups to colour: word families when three exist (Units 2-5), otherwise the short vowel in each word.
+  const famList = [...new Set(u.fams.filter(Boolean))].filter((f) => u.words.filter((w) => w.endsWith(f)).length >= 2).slice(0, 3);
+  const vowelOf = (w: string) => (/[aeiou]/.exec(w) ?? [""])[0];
+  const vowels = ["a", "e", "i", "o", "u"].filter((v) => u.words.filter((w) => vowelOf(w) === v && !/oo|ee|ue/.test(w)).length >= 2).slice(0, 3);
+  const byFam = famList.length >= 3, labels = byFam ? famList.map((f) => `-${f}`) : vowels.map((v) => `short ${v}`);
+  const famWords = byFam ? famList.map((f) => u.words.filter((w) => w.endsWith(f))) : vowels.map((v) => u.words.filter((w) => vowelOf(w) === v && !/oo|ee|ue/.test(w)));
+  const fams = labels, nG = labels.length;
+  const STOP = ["the", "and", "was", "see", "you", "we", "my", "go", "to", "is"].filter((w) => !u.words.includes(w));
   const names = ["red", "green", "purple"], cols = ["#E8453C", "#1FA08A", "#7B5FE0"];
   let h = sec(1, "Colour by word. Find the picture!", "Leave other words white.", 232, ACC[0]), k = 0;
   SHAPES[u.unit].forEach((row, r) => [...row].forEach((c, ci) => {
     let w: string;
-    if (c === "1") { const f = shuffle([0, 1, 2])[k++ % 3]; w = famWords[f][Math.floor(rnd() * famWords[f].length)]; } else w = STOP[Math.floor(rnd() * STOP.length)];
+    if (c === "1") { const f = shuffle(Array.from({ length: nG }, (_, i) => i))[k++ % nG]; w = famWords[f][Math.floor(rnd() * famWords[f].length)]; } else w = STOP[Math.floor(rnd() * STOP.length)];
     h += ab(47 + ci * 70, 290 + r * 64, 70, 64, `border:2px solid ${NAVY};background:#fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font:700 ${w.length > 4 ? 17 : 21}px var(--font-heading);color:${NAVY}`, esc(w));
   }));
-  fams.forEach((f, i) => { h += ab(40 + i * 242, 826, 230, 70, `border:4px solid ${NAVY};border-radius:18px;background:#fff;display:flex;align-items:center;gap:12px;padding:0 14px;font:700 24px var(--font-heading);color:${NAVY}`, `<span style="width:36px;height:36px;border-radius:10px;background:${cols[i]};display:inline-block;flex:none"></span>-${f} = ${names[i]}`); });
+  fams.forEach((f, i) => { h += ab(40 + i * 242, 826, 230, 70, `border:4px solid ${NAVY};border-radius:18px;background:#fff;display:flex;align-items:center;gap:12px;padding:0 14px;font:700 21px var(--font-heading);white-space:nowrap;color:${NAVY}`, `<span style="width:36px;height:36px;border-radius:10px;background:${cols[i]};display:inline-block;flex:none"></span>${f} = ${names[i]}`); });
   return h;
 }
 function spinner(u: U) {
@@ -309,7 +325,7 @@ function buildIt(u: U) {
   const ss = u.sentences.slice(0, 4);
   let h = sec(1, "Cut the tiles. Put them in order!", "Glue each sentence.", 232, ACC[2]);
   ss.forEach((s, r) => {
-    const toks = s.split(" ").map((t, i) => (i === 0 ? t : t)).map((t) => t.toLowerCase().replace(/[.?!]$/, (p) => p)), y = 290 + r * 170;
+    const toks = s.split(" ").map((t, k) => (k === 0 ? t : lowTok(t))), y = 290 + r * 170;
     const order = shuffled(toks.map((t, i) => `${i}|${t}`)), w = Math.min(112, Math.floor(714 / toks.length) - 6);
     h += ab(40, y - 2, 30, 30, `border-radius:50%;background:${ACC[r]};color:#fff;font:700 18px/30px var(--font-heading);text-align:center`, String(r + 1));
     order.forEach((o, i) => { h += ab(40 + i * (w + 6), y + 34, w, 56, `${cut};border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;font:700 ${toks.length > 6 ? 24 : 28}px var(--font-heading);color:${NAVY}`, esc(o.split("|")[1])); });
@@ -375,13 +391,13 @@ let lintTotal = 0;
 const renderPdf = async (html: string, label = "") => { await page.setContent(html, { waitUntil: "load" }); await page.evaluate(() => (document as Document & { fonts: { ready: Promise<unknown> } }).fonts.ready); lintTotal += await lintPages(label); return Buffer.from(await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true })); };
 const mode = process.argv[2] ?? "";
 const only = /^\d$/.test(mode) ? +mode : 0;
-for (const unit of mode === "fun" ? [] : [2, 3, 4, 5].filter((u) => !only || u === only)) {
+for (const unit of mode === "fun" ? [] : [1, 2, 3, 4, 5, 6, 7].filter((u) => !only || u === only)) {
   const zip = new JSZip();
   for (const l of LS.filter((x) => x.unit === unit)) {
     seed = 7 + l.n; useUnit(l.unit);
     const fmt = FORMATS[l.ti];
     const buf = await renderPdf(doc([shell(l, fmt(l))]), `U${unit} L${l.n} ${fmt.name}`);
-    const name = `KayClass-Game-U${unit}-L${l.n}-${l.fam}-${slug(l.title)}.pdf`;
+    const name = wsFile(l);
     writeFileSync(`${OUT}/${name}`, buf); zip.file(name, buf);
     console.log(`✓ ${name} (${fmt.name}, ${(await PDFDocument.load(buf)).getPageCount()} page, ${Math.round(buf.length / 1024)} KB)`);
   }
@@ -407,8 +423,8 @@ console.log(lintTotal ? `LAYOUT ISSUES: ${lintTotal}` : "layout lint: clean");
 // Manifest read by the /bundles page: every game worksheet that exists on disk, grouped by unit.
 const manifest: Record<number, { label: string; file: string }[]> = {};
 for (const l of LS) {
-  const file = `KayClass-Game-U${l.unit}-L${l.n}-${l.fam}-${slug(l.title)}.pdf`;
-  if (existsSync(`${OUT}/${file}`)) (manifest[l.unit] ??= []).push({ label: `-${l.fam} ${l.title}`, file });
+  const file = wsFile(l);
+  if (existsSync(`${OUT}/${file}`)) (manifest[l.unit] ??= []).push({ label: l.fam ? `-${l.fam} ${l.title}` : l.title, file });
 }
 mkdirSync("apps/web/src/generated", { recursive: true });
 writeFileSync("apps/web/src/generated/game-worksheets.json", JSON.stringify(manifest, null, 1));
