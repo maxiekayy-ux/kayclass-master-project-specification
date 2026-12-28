@@ -1,7 +1,8 @@
 # Project status
 
 Updated 2026-12-09 (iteration 2: audit + first premium pass; see docs/AUDIT.md and docs/COMPETITOR_RESEARCH.md). State: **Phase 1 vertical slice complete at draft quality. Not launch-ready.**
-Update 2026-12-28 (latest): lesson pages link each lesson's game worksheet and handwriting page; Level 3 worksheet pages spaced; older packs now have a layout lint and no clipped pages (D-70). `npm run check` green (721 unit, 75 e2e).
+Update 2026-12-28 (latest): phone header, curriculum unit colours and contrast, generic name placeholder (D-71). `npm run check` green (721 unit, 75 e2e).
+Earlier 2026-12-28: lesson pages link each lesson's game worksheet and handwriting page; Level 3 worksheet pages spaced; older packs now have a layout lint and no clipped pages (D-70). `npm run check` green (721 unit, 75 e2e).
 Earlier 2026-12-28: 14 packs on /bundles including the new Handwriting Practice Pack (D-69); home page shows pack covers; phone overflow fixed. `npm run check` green (721 unit, 75 e2e).
 Update 2026-12-28 (later): game worksheets and play packs now cover all seven units (D-68), 13 packs on /bundles, one colour per unit everywhere. `npm run check` green (721 unit, 75 e2e).
 Update 2026-12-28 (latest): worksheets and play packs redesigned (D-67): white ink-friendly pages, one colour per unit, scene header, layout linter that must report clean. Home has a Start-here band and unit colour key; /bundles is grouped with a which-pack guide. `npm run check` green (721 unit, 75 e2e).

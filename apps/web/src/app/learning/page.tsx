@@ -5,6 +5,8 @@ import { curriculum, units, lessonsInUnit } from "@kayclass/content";
 import { Art } from "../../components/Art";
 import { slug } from "../../lib/data";
 
+const UCOL = ["#6B3FEA", "#E8453C", "#1F74E0", "#0E8F7E", "#D6338F", "#C77D00", "#2E8B3E"]; // one colour per unit, shared with the home page key, worksheets and pack covers
+
 export const metadata: Metadata = { title: "Curriculum", description: "KayClass English: a structured primary English and phonics curriculum." };
 
 export default function Learning() {
@@ -17,8 +19,8 @@ export default function Learning() {
           const ls = lessonsInUnit(u.id);
           const words = [...new Map(ls.flatMap((l) => l.vocabulary.slice(0, 2)).map((v) => [v.image, v])).values()].slice(0, 8);
           return (
-            <article key={u.id} className="ucard">
-              <p className="eyebrow">Unit {u.sequence} · {ls.length} lessons · about {u.weeks} weeks{u.free ? " · Free" : ""}</p>
+            <article key={u.id} className="ucard" data-unit={u.sequence} style={{ ["--uc" as string]: UCOL[(u.sequence - 1) % UCOL.length] }}>
+              <p className="eyebrow">Unit {u.sequence} · {ls.length} {ls.length === 1 ? "lesson" : "lessons"} · about {u.weeks} {u.weeks === 1 ? "week" : "weeks"}{u.free ? " · Free" : ""}</p>
               <h2><Link href={`/learning/${slug(u.id)}`}>{u.title}</Link></h2>
               <div className="wordstrip" aria-hidden>{words.map((v) => <span key={v.id}><Art name={v.image} size={56} /></span>)}</div>
               <p>{u.bigIdea}</p>
