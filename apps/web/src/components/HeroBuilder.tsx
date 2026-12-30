@@ -30,7 +30,7 @@ export function HeroBuilder({ index, startId }: { index: LessonIdx[]; startId: s
       <form className="ask" role="search" onSubmit={(e) => { e.preventDefault(); if (q.trim()) go(q); }}>
         <label htmlFor="hb-q" className="sr">What do you want to teach?</label>
         <span className="spark" aria-hidden>✦</span>
-        <input id="hb-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="What are you teaching on Monday?" autoComplete="off" />
+        <input id="hb-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="What are you teaching?" autoComplete="off" />
         <button className="btn sun" type="submit" disabled={busy}>{busy ? "Finding…" : "Build it"}</button>
       </form>
       <ul className="chips" aria-label="Ideas">{CHIPS.map((c) => <li key={c}><button type="button" onClick={() => { setQ(c); go(c); }}>{c}</button></li>)}</ul>

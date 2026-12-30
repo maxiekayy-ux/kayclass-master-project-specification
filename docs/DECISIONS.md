@@ -177,3 +177,7 @@ The founder's quality feedback ("all": pictures, layouts, site look) led to a cr
 
 ## D-77: Weak vocabulary pictures redrawn in code (2026-12-30)
 A contact-sheet review of all 78 lesson pictures found four unclear ones: cot (read as a camp table), pin (a stick with a red dot), den (faint) and wing (white feather on a white page). The ElevenLabs workspace had no credits, and the founder asked for code. cot, pin and den are now flat 2D SVG drawings made by `scripts/art-fix-sheet.ts` (objects only, not characters; same dark-brown outline and flat fills as the library), cut into the library by `scripts/art/process.py` as `v2-fix-cot-pin-wing-den.png`. The wing keeps its original drawing; white fills are tinted light blue in `process.py` (`tint_white`). A code-drawn wing was tried five times and rejected (it read as a lotus, shuttlecock, curtain or feather duster). No lesson data changed; the pictures are referenced by key. Details in `docs/ART_FIXES.md`.
+
+## D-78: Shorter home search placeholder (2026-12-30)
+On a 390px phone the hero search placeholder "What are you teaching on Monday?" was cut off mid-word. It is now "What are you teaching?" so it fits at phone width. A review of the Level 1 and Level 2 worksheets for two lessons, and of the home, bundles and phone pages, found nothing else to change (all home images load; the apparent blanks in a full-page capture were lazy loading).
+
