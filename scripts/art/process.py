@@ -19,7 +19,9 @@ SHEETS = {"v2-cat-hat-bat-mat.png": ["cat","hat","bat","mat"], "v2-bag-book-pen-
           "v2-mop-top-hop-pop.png": ["mop","top","hop","pop"], "v2-bed-red-sled-shed.png": ["bed","red","sled","shed"],
           "v2-tap-nap-clap-star.png": ["tap","nap","clap","_star"],
           # re-draw: the first tin read as a tube and the first map had eye-like marks (later entries win)
-          "v2-fix-tin-map-pencil-apple.png": ["tin","map","_pencil","_apple"]}
+          "v2-fix-tin-map-pencil-apple.png": ["tin","map","_pencil","_apple"],
+          # code-drawn flat pictures (scripts/_fixsheet.ts style, D-77): cot read as a table, pin as a stick, den was faint; wing is tinted below
+          "v2-fix-cot-pin-wing-den.png": ["cot","pin","_wing","den"]}
 # The cast is one row of four characters; cut by shape, left to right.
 LINEUPS = {"v2-pals.png": ["pal0","pal1","pal2","pal3"]}
 HUE = {"red": 2, "blue": 222, "green": 115, "yellow": 50}
@@ -140,6 +142,11 @@ def lowink(im):
     line = (lum < 95) & (a[:,:,3] > 128)  # navy outlines, never the transparent surround
     out = np.zeros_like(a); out[:,:,0:3] = 255; out[line] = [20,20,60,255]; out[:,:,3] = np.where(line, 255, a[:,:,3])
     return Image.fromarray(out.astype(np.uint8),"RGBA")
+def tint_white(im, rgb):
+    """White fills inside a picture become a light colour (the wing was white feathers on a white page)."""
+    a = np.array(im).copy(); m = (a[:,:,:3].min(axis=2) > 214) & (a[:,:,3] > 128)
+    a[m, 0], a[m, 1], a[m, 2] = rgb
+    return Image.fromarray(a, "RGBA")
 def b64(im, q=86):
     buf = io.BytesIO(); im.save(buf, "WEBP", quality=q, method=6); return base64.b64encode(buf.getvalue()).decode()
 
@@ -150,6 +157,7 @@ for sheet, names in SHEETS.items():
         if n.startswith("_"): continue
         quarter = im.crop(((i%2)*w//2, (i//2)*h//2, (i%2+1)*w//2, (i//2+1)*h//2))
         q = ten_dots(quarter) if n == "ten" else cut(quarter)
+        if n == "wing": q = tint_white(q, (150, 202, 244))
         q.save(f"{OUT}/{n}.png"); entries[n] = q
 for sheet, names in LINEUPS.items():
     for n, q in zip(names, shapes(Image.open(f"{SRC}/{sheet}"), len(names))):

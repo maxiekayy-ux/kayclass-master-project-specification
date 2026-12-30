@@ -1,7 +1,7 @@
 # Project status
 
 Updated 2026-12-09 (iteration 2: audit + first premium pass; see docs/AUDIT.md and docs/COMPETITOR_RESEARCH.md). State: **Phase 1 vertical slice complete at draft quality. Not launch-ready.**
-Update 2026-12-28 (latest): pricing plan written (docs/PRICING.md, D-74): lots free, cheap paid extras, nothing live. Earlier today: share card, answer keys, phone and curriculum fixes (D-70 to D-73). `npm run check` green (721 unit, 75 e2e).
+Update 2026-12-30 (latest): write-the-word task on core worksheets (D-76) and four weak pictures fixed: cot, pin, den redrawn in code, wing tinted (D-77, docs/ART_FIXES.md). Earlier 2026-12-28: pricing plan written (docs/PRICING.md, D-74): lots free, cheap paid extras, nothing live. Earlier today: share card, answer keys, phone and curriculum fixes (D-70 to D-73). `npm run check` green (721 unit, 75 e2e).
 Earlier 2026-12-28: teacher answer keys for all game worksheets (D-72). `npm run check` green (721 unit, 75 e2e).
 Earlier 2026-12-28: phone header, curriculum unit colours and contrast, generic name placeholder (D-71). `npm run check` green (721 unit, 75 e2e).
 Earlier 2026-12-28: lesson pages link each lesson's game worksheet and handwriting page; Level 3 worksheet pages spaced; older packs now have a layout lint and no clipped pages (D-70). `npm run check` green (721 unit, 75 e2e).
