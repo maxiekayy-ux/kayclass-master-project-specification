@@ -243,9 +243,9 @@ function missing(l: L) {
 const FORMATS = [match, search, board, maze, scramble, missing];
 const ansCard = (l: L, y: number) => { const a = ANS[l.n], c = UNIT_COL[l.unit];
   return ab(40, y, 714, 146, `background:#fff;border:3px solid ${c};border-radius:20px;display:flex;gap:16px;padding:10px 14px;overflow:hidden`, `<div style="width:176px;flex:none"><div style="font:700 13px var(--font-heading);color:${c}">LESSON ${l.k}</div><div style="font:700 17px/20px var(--font-heading);color:${NAVY}">${esc(l.title)}</div><div style="margin-top:6px;font:600 13px var(--font-student);color:#555B7A">${esc(a.how)}</div></div><div style="flex:1;min-width:0;font:600 15px/20px var(--font-student);color:${NAVY}">${a.html}</div>`); };
-const keyShell = (unit: number, body: string) => { const c = UNIT_COL[unit], l0 = LS.find((x) => x.unit === unit)!;
-  return `<section class="pg"><div class="eyebrow" style="color:${c}">${esc(`UNIT ${unit}  ·  TEACHER ANSWER KEY`)}</div><h1>Game worksheet answers</h1>${scene({ bg: c, pals: [l0.mascot, (l0.mascot + 1) % 4], objs: [l0.words[0], l0.words[1]], x: 448, y: 30, w: 306, h: 150 })}${body}
-  <div class="foot"><span>For the teacher. Print the worksheets without this page.</span><em><b>Kay</b>Class</em></div><div class="copy">Grade 1 English · Free to print for your own classroom</div></section>`; };
+const keyShell = (unit: number, body: string, title = "Game worksheet answers", footText = "For the teacher. Print the worksheets without this page.") => { const c = UNIT_COL[unit], l0 = LS.find((x) => x.unit === unit)!;
+  return `<section class="pg"><div class="eyebrow" style="color:${c}">${esc(`UNIT ${unit}  ·  TEACHER ANSWER KEY`)}</div><h1>${esc(title)}</h1>${scene({ bg: c, pals: [l0.mascot, (l0.mascot + 1) % 4], objs: [l0.words[0], l0.words[1]], x: 448, y: 30, w: 306, h: 150 })}${body}
+  <div class="foot"><span>${esc(footText)}</span><em><b>Kay</b>Class</em></div><div class="copy">Grade 1 English · Free to print for your own classroom</div></section>`; };
 
 // ---------- Handwriting practice: one page per lesson, on top / middle / base guide lines ----------
 /** One set of handwriting guide lines (top line, dashed middle line, baseline). Optional pale text to trace. */
@@ -268,6 +268,31 @@ function writePage(l: L): string {
   h += guide(40, 948, 714, "", ACC[1]);
   return h;
 }
+
+// ---------- Cut & Paste: one page per lesson. Cut pictures and glue each above its word; cut words and glue the sentence in order ----------
+const CUTB = "border:3px dashed #8A8FB5;border-radius:16px;background:#fff";
+const cpSentence = (l: L) => l.sentences.find((t) => t.split(" ").length >= 4 && t.split(" ").length <= 7) ?? l.sentences[0];
+const tokW = (t: string) => Math.max(76, 24 + t.length * 19);
+function cutPage(l: L): string {
+  seed = 300 + l.n;
+  const c = ACC[0], X = (i: number) => 40 + i * 180;
+  let h = sec(1, "Cut out the pictures. Glue each one above its word.", "", 232, c);
+  l.words.forEach((w, i) => {
+    h += ab(X(i), 290, 162, 150, `border:3px dashed #C2C6E0;border-radius:16px;background:#FAFAFE;display:flex;align-items:center;justify-content:center;font:600 16px var(--font-student);color:#AEB2D0`, "glue here");
+    h += ab(X(i), 446, 162, 44, `display:flex;align-items:center;justify-content:center;font:700 32px var(--font-heading);color:${NAVY}`, esc(w));
+  });
+  h += ab(40, 514, 714, 34, `border-top:3px dashed #8A8FB5;text-align:center;font:600 15px/20px var(--font-student);color:#5B5F86;padding-top:6px`, "cut on the dashed lines");
+  shuffled(l.words).forEach((w, i) => { h += ab(X(i), 556, 162, 150, `${CUTB};padding:12px`, `<img class="fit" src="${img(w)}">`); });
+  h += sec(2, "Cut out the words. Glue them in order to make a sentence.", "", 752, ACC[1]);
+  const toks = cpSentence(l).split(" ");
+  const row = (order: string[], mk: (t: string, w: number) => string) => order.map((t) => mk(t, tokW(t))).join("");
+  h += ab(40, 812, 714, 66, "display:flex;flex-wrap:wrap;gap:10px;align-items:center", row(shuffled(toks), (t, w) => `<div style="${CUTB};width:${w}px;height:62px;display:flex;align-items:center;justify-content:center;font:700 30px var(--font-heading);color:${NAVY}">${esc(t)}</div>`));
+  h += ab(40, 904, 714, 24, "font:600 15px/22px var(--font-student);color:#5B5F86", "Glue the sentence here:");
+  h += ab(40, 932, 714, 70, "display:flex;flex-wrap:wrap;gap:10px;align-items:center", row(toks, (_t, w) => `<div style="border:3px dashed #C2C6E0;border-radius:14px;background:#FAFAFE;width:${w}px;height:66px"></div>`));
+  return h;
+}
+const cpCard = (l: L, y: number) => { const c = UNIT_COL[l.unit];
+  return ab(40, y, 714, 146, `background:#fff;border:3px solid ${c};border-radius:20px;display:flex;gap:16px;padding:10px 14px;overflow:hidden`, `<div style="width:176px;flex:none"><div style="font:700 13px var(--font-heading);color:${c}">LESSON ${l.k}</div><div style="font:700 17px/20px var(--font-heading);color:${NAVY}">${esc(l.title)}</div></div><div style="flex:1">${tiles(l, true)}<div style="margin-top:10px;font:700 22px var(--font-student);color:${NAVY}">${esc(cpSentence(l))}</div></div>`); };
 
 // ---------- Play Pack: unit-level printable games (text and shapes only, no new pictures) ----------
 interface U { unit: number; words: string[]; fams: string[]; sentences: string[]; mascot: number }
@@ -449,7 +474,7 @@ let lintTotal = 0;
 const renderPdf = async (html: string, label = "") => { await page.setContent(html, { waitUntil: "load" }); await page.evaluate(() => (document as Document & { fonts: { ready: Promise<unknown> } }).fonts.ready); lintTotal += await lintPages(label); return Buffer.from(await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true })); };
 const mode = process.argv[2] ?? "";
 const only = /^\d$/.test(mode) ? +mode : 0;
-for (const unit of mode === "fun" ? [] : [1, 2, 3, 4, 5, 6, 7].filter((u) => !only || u === only)) {
+for (const unit of mode === "fun" || mode === "cut" ? [] : [1, 2, 3, 4, 5, 6, 7].filter((u) => !only || u === only)) {
   const zip = new JSZip();
   for (const l of LS.filter((x) => x.unit === unit)) {
     seed = 7 + l.n; useUnit(l.unit);
@@ -466,7 +491,7 @@ for (const unit of mode === "fun" ? [] : [1, 2, 3, 4, 5, 6, 7].filter((u) => !on
   writeFileSync(`${OUT}/KayClass-Unit-${unit}-Game-Worksheets.zip`, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
 }
 // Handwriting Practice Pack: one multi-page PDF per unit (a page for each lesson)
-if (!only && mode !== "fun") {
+if (!only && mode !== "fun" && mode !== "cut") {
   const hwZip = new JSZip(), hwMan: { unit: number; file: string; pages: number }[] = [];
   for (const unit of [1, 2, 3, 4, 5, 6, 7]) {
     useUnit(unit);
@@ -480,8 +505,25 @@ if (!only && mode !== "fun") {
   mkdirSync("apps/web/src/generated", { recursive: true });
   writeFileSync("apps/web/src/generated/handwriting.json", JSON.stringify(hwMan, null, 1));
 }
+// Cut & Paste Pack: one multi-page PDF per unit (a page for each lesson, then a teacher key page)
+if (!only && mode !== "fun") {
+  const cpZip = new JSZip(), cpMan: { unit: number; file: string; pages: number }[] = [];
+  for (const unit of [1, 2, 3, 4, 5, 6, 7]) {
+    useUnit(unit);
+    const ls = LS.filter((x) => x.unit === unit);
+    const pages = ls.map((l) => shell(l, cutPage(l)));
+    pages.push(keyShell(unit, ls.map((l, i) => cpCard(l, 232 + i * 154)).join(""), "Cut & Paste answers", "For the teacher. Print the activity pages without this last page."));
+    const buf = await renderPdf(doc(pages), `Cut and paste U${unit}`);
+    const file = `KayClass-Cut-and-Paste-Unit-${unit}.pdf`;
+    writeFileSync(`${OUT}/${file}`, buf); cpZip.file(file, buf); cpMan.push({ unit, file, pages: ls.length });
+    console.log(`\u2713 ${file} (${ls.length} pages + key, ${Math.round(buf.length / 1024)} KB)`);
+  }
+  writeFileSync(`${OUT}/KayClass-Cut-and-Paste-Pack.zip`, await cpZip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+  mkdirSync("apps/web/src/generated", { recursive: true });
+  writeFileSync("apps/web/src/generated/cut-paste.json", JSON.stringify(cpMan, null, 1));
+}
 // Play packs: one multi-page PDF per unit, all unit-level games (run with no argument or "fun")
-if (!only) {
+if (!only && mode !== "cut") {
   const funZip = new JSZip(), funMan: { unit: number; file: string; games: string[] }[] = [];
   for (const u of UNITS) {
     useUnit(u.unit);

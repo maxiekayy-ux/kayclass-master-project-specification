@@ -772,11 +772,11 @@ dl.facts.guide{margin-bottom:32px}
 @media (max-width:560px){.tilesband .cats{grid-template-columns:repeat(2,1fr)}.tilesband .cats li{min-width:0}}
 
 /* Home: printable pack covers and per-unit pack link */
-.packband .covers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(8,1fr);gap:14px}
-.packband .covers a{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit;font-weight:700;font-size:.9rem;line-height:1.25}
+.packband .covers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(9,1fr);gap:12px}
+.packband .covers a{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit;font-weight:700;font-size:.82rem;line-height:1.25}
 .packband .covers img{width:100%;height:auto;aspect-ratio:794/1123;object-fit:cover;border-radius:12px;border:3px solid #1F2A5A;box-shadow:4px 4px 0 #1F2A5A;background:#fff}
 .packband .covers a:hover img{transform:translateY(-2px)}
-@media (max-width:1100px){.packband .covers{grid-template-columns:repeat(4,1fr)}}@media (max-width:560px){.packband .covers{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1100px){.packband .covers{grid-template-columns:repeat(3,1fr)}}@media (max-width:560px){.packband .covers{gap:10px}.packband .covers a{font-size:.8rem}}
 .ucpack{margin:12px 0 0;font-weight:700}.ucpack a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .bundle,.uc{scroll-margin-top:96px}
 

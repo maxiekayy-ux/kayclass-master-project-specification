@@ -7,6 +7,7 @@ import { pickFile } from "../../lib/zipper";
 import gameManifest from "../../generated/game-worksheets.json";
 import playManifest from "../../generated/play-packs.json";
 import handManifest from "../../generated/handwriting.json";
+import cutManifest from "../../generated/cut-paste.json";
 import answerKeys from "../../generated/game-answer-keys.json";
 
 const P = "/premium/";
@@ -61,7 +62,13 @@ const HAND_PACK = {
   inside: [`${handManifest.reduce((n, f) => n + f.pages, 0)} pages, one per lesson`, "Trace the word, then write it", "Trace and write the sentence", "Guide lines for top, middle and base"],
   files: handManifest.map((f) => ({ label: `Unit ${f.unit} (${f.pages} pages)`, href: `${P}${f.file}` })),
 };
-const ALL_PACKS = [...PACKS, ...GAME_PACKS, PLAY_PACK, HAND_PACK];
+const CUT_PACK = {
+  id: "cutpaste", badge: "Cut & paste", title: "The Cut & Paste Pack", cover: `${P}cutpaste-cover.jpg`, zip: `${P}KayClass-Cut-and-Paste-Pack.zip`, mb: 14,
+  blurb: "A cut-and-glue page for every lesson. Children cut out the lesson's four pictures and glue each above its word, then cut out the words of a lesson sentence and glue them in order. Each unit file ends with a teacher answer page.",
+  inside: [`${cutManifest.reduce((n, f) => n + f.pages, 0)} activity pages, one per lesson`, "Cut and glue each picture above its word", "Cut and glue a sentence in order", "A teacher answer page at the end of every unit"],
+  files: cutManifest.map((f) => ({ label: `Unit ${f.unit} (${f.pages} pages + key)`, href: `${P}${f.file}` })),
+};
+const ALL_PACKS = [...PACKS, ...GAME_PACKS, PLAY_PACK, HAND_PACK, CUT_PACK];
 
 export const metadata: Metadata = { title: "Bundles", description: "Premium collections, phonics packs, whole units and whole sets of resources, each in one free download." };
 
@@ -101,12 +108,12 @@ export default function Bundles() {
       <h1>Bundles</h1>
       <p className="lead">Everything here is free to download and print for your own classroom. Packs are print-ready A4 PDFs, one zip each. The whole-lesson bundles further down are built on your device, so nothing is uploaded and you do not need an account.</p>
       <nav className="bjump" aria-label="On this page">
-        <a href="#classroom-packs">Classroom packs</a><a href="#game-worksheets">Game worksheets</a><a href="#games">Games to print</a><a href="#handwriting-practice">Handwriting</a><a href="#whole-lesson">Whole-lesson bundles</a><a href="#by-sound">By vowel sound</a>
+        <a href="#classroom-packs">Classroom packs</a><a href="#game-worksheets">Game worksheets</a><a href="#games">Games to print</a><a href="#handwriting-practice">Handwriting</a><a href="#cut-and-paste">Cut &amp; paste</a><a href="#whole-lesson">Whole-lesson bundles</a><a href="#by-sound">By vowel sound</a>
       </nav>
       <h2>Which pack do I want?</h2>
       <dl className="facts guide">
         <div><dt>Setting up a classroom</dt><dd>The Classroom Setup Pack and the Teacher Planner Pack.</dd></div>
-        <div><dt>Teaching a unit this week</dt><dd>That unit&rsquo;s Game Worksheets, the Fun &amp; Games Pack and the Handwriting Practice Pack, plus the Print and Go bundle below.</dd></div>
+        <div><dt>Teaching a unit this week</dt><dd>That unit&rsquo;s Game Worksheets, the Fun &amp; Games Pack, the Handwriting Practice Pack and the Cut &amp; Paste Pack, plus the Print and Go bundle below.</dd></div>
         <div><dt>Reading and checking progress</dt><dd>The Phonics &amp; Home Reading Pack and the Assessment Pack.</dd></div>
         <div><dt>Celebrating the good stuff</dt><dd>The Rewards &amp; Celebrations Pack.</dd></div>
       </dl>
@@ -115,6 +122,7 @@ export default function Bundles() {
         { h: "Game worksheets, one pack per unit", id: "game-worksheets", sub: "Printable pages that play like a game: word searches, mazes, board games and more.", ids: GAME_PACKS.map((g) => g.id) },
         { h: "Games to print and play", id: "games", sub: "Bingo, dominoes, dice and a spinner, built from each unit\u2019s own words.", ids: ["funpack"] },
         { h: "Handwriting practice", id: "handwriting-practice", sub: "Guide-line pages that use the same words as the lessons.", ids: ["handwriting"] },
+        { h: "Cut and paste", id: "cut-and-paste", sub: "Scissors-and-glue pages for matching pictures to words and building sentences.", ids: ["cutpaste"] },
       ].map((g) => (
         <div key={g.h} id={g.id} className="stack">
           <h2>{g.h}</h2>

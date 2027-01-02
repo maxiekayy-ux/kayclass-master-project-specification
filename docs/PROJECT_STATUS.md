@@ -1,7 +1,8 @@
 # Project status
 
 Updated 2026-12-09 (iteration 2: audit + first premium pass; see docs/AUDIT.md and docs/COMPETITOR_RESEARCH.md). State: **Phase 1 vertical slice complete at draft quality. Not launch-ready.**
-Update 2026-12-30 (latest): write-the-word task on core worksheets (D-76) and four weak pictures fixed: cot, pin, den redrawn in code, wing tinted (D-77, docs/ART_FIXES.md). Earlier 2026-12-28: pricing plan written (docs/PRICING.md, D-74): lots free, cheap paid extras, nothing live. Earlier today: share card, answer keys, phone and curriculum fixes (D-70 to D-73). `npm run check` green (721 unit, 75 e2e).
+Update 2027-01-02 (latest): Cut & Paste Pack added (D-79): a free scissors-and-glue page for every lesson (27 pages) with teacher answer pages, 15 packs on /bundles. `npm run check` green after D-79 (see below). Earlier 2026-12-30: D-76 to D-78 (core worksheet write-the-word task, four weak pictures fixed, phone search placeholder).
+Earlier 2026-12-30: write-the-word task on core worksheets (D-76) and four weak pictures fixed: cot, pin, den redrawn in code, wing tinted (D-77, docs/ART_FIXES.md). Earlier 2026-12-28: pricing plan written (docs/PRICING.md, D-74): lots free, cheap paid extras, nothing live. Earlier today: share card, answer keys, phone and curriculum fixes (D-70 to D-73). `npm run check` green (721 unit, 75 e2e).
 Earlier 2026-12-28: teacher answer keys for all game worksheets (D-72). `npm run check` green (721 unit, 75 e2e).
 Earlier 2026-12-28: phone header, curriculum unit colours and contrast, generic name placeholder (D-71). `npm run check` green (721 unit, 75 e2e).
 Earlier 2026-12-28: lesson pages link each lesson's game worksheet and handwriting page; Level 3 worksheet pages spaced; older packs now have a layout lint and no clipped pages (D-70). `npm run check` green (721 unit, 75 e2e).

@@ -262,8 +262,8 @@ describe("premium packs", () => {
     const { p, ctx } = await page();
     await p.goto(`${BASE}/bundles`);
     const links = await p.locator('[data-testid=premium-pack] a[href^="/premium/"]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute("href")!));
-    expect(await p.locator('[data-testid=premium-pack]').count()).toBe(14);
-    expect(links.length).toBe(82);
+    expect(await p.locator('[data-testid=premium-pack]').count()).toBe(15);
+    expect(links.length).toBe(90);
     for (const h of links) { const r = await fetch(`${BASE}${h}`); expect(r.status, h).toBe(200); }
     await ctx.close();
   });

@@ -23,6 +23,7 @@ const PACK_COVERS = [
   { id: "gameworksheets2", img: "gameworksheets2-cover.jpg", label: "Game worksheets, one pack per unit" },
   { id: "funpack", img: "fun-cover.jpg", label: "Fun & Games Pack" },
   { id: "handwriting", img: "handwriting-cover.jpg", label: "Handwriting Practice" },
+  { id: "cutpaste", img: "cutpaste-cover.jpg", label: "Cut & Paste" },
   { id: "planner", img: "cover.jpg", label: "Teacher Planner" },
   { id: "setup", img: "setup-cover.jpg", label: "Classroom Setup" },
   { id: "reading", img: "reading-cover.jpg", label: "Phonics & Home Reading" },
@@ -137,7 +138,7 @@ export default function Home() {
         <div className="wrap stack">
           <div>
             <h2 id="packs-h">Printable packs, ready to print</h2>
-            <p className="lead">Beyond the lessons: game worksheets for every unit, bingo and board games, handwriting practice, and everything for setting up and running the classroom. Each pack is one download.</p>
+            <p className="lead">Beyond the lessons: game worksheets for every unit, bingo and board games, handwriting practice, cut-and-paste pages, and everything for setting up and running the classroom. Each pack is one download.</p>
           </div>
           <ul className="covers">
             {PACK_COVERS.map((c) => (
